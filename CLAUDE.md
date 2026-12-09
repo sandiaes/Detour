@@ -10,6 +10,14 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
+**Flights, check-in reminders and flight status are decided, not built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`; the owner said not to start step 1 yet). ADR 035, **accepted**:
+mode `flight` on transport legs with time zones, a check-in reminder on the phone **on by default at 48 h**, typed
+airport codes with **Lisbon Humberto Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification
+permission, trip file version 3. ADR 036, **accepted**: aviationstack's Free plan for status, treated by the owner as
+personal use (the APILayer SaaS agreement's "testing and evaluation" wording is a recorded risk), at most 100 calls
+in any 31 days. ADR 037, **accepted**: a poller inside the API and push through FCM (no-cost, read 2026-12-09).
+
 **Trip settings can change the start date** (2026-11-17, ADR 021 decision 106, owner request; tests only): a calendar under "Trip dates", for entering past trips with future dates first and moving them to the real dates, then marking them as past.
 
 **Explore is removed and the fifth tab is a Map tab** (2026-11-17, ADR 021 decision 101, owner request; built, awaiting acceptance; tests only): a flat world map of the cities of your trips, the logo's orange pin for been and its deep green for going (decision 103), a globe icon in the bottom bar; the bottom bar is Trips, Map, Add, Photos, More.

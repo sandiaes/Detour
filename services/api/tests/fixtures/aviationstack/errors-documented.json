@@ -1,0 +1,115 @@
+{
+  "_note": "Error bodies copied unchanged from components.responses of the aviationstack OpenAPI definition 1.0.1 (read 2026-12-09, https://docs.apilayer.com/services/api/published-definition?productId=46bcc147-0d0c-48f4-9804-a2ab9c60c5f0&tocId=ec111ddf-d017-46ca-b5f4-a35cddc85b61&flattened=false&format=json&filename=API+Endpoints), keyed by HTTP status and code. Not live recordings.",
+  "examples": {
+    "400 validation_error": {
+      "error": {
+        "code": "validation_error",
+        "message": "Request failed with validation error",
+        "context": {
+          "type": [
+            {
+              "key": "invalid_type",
+              "message": "The type parameter is required and must be either \"departure\" or \"arrival\"."
+            }
+          ]
+        }
+      }
+    },
+    "405 method_not_allowed": {
+      "error": {
+        "code": "No route found for \"POST /v1/flightsFuture\": Method Not Allowed (Allow: GET)",
+        "message": "No route found for \"POST /v1/flightsFuture\": Method Not Allowed (Allow: GET)"
+      }
+    },
+    "401 account_on_hold": {
+      "error": {
+        "code": "account_on_hold",
+        "message": "Your account currently has open invoices and API has been automatically disabled. Please settle your open balance or downgrade to the Free Plan to restore API access. [Support: support@apilayer.com]"
+      }
+    },
+    "401 invalid_access_key": {
+      "error": {
+        "code": "invalid_access_key",
+        "message": "You have not supplied a valid API Access Key. [Technical Support: support@apilayer.com]"
+      }
+    },
+    "401 missing_access_key": {
+      "error": {
+        "code": "missing_access_key",
+        "message": "You have not supplied an API Access Key. [Required format: access_key=YOUR_ACCESS_KEY]"
+      }
+    },
+    "401 inactive_user": {
+      "error": {
+        "code": "inactive_user",
+        "message": "Permission denied - User not active."
+      }
+    },
+    "403 https_access_restricted": {
+      "error": {
+        "code": "https_access_restricted",
+        "message": "Access Restricted - Your current Subscription Plan does not support HTTPS Encryption."
+      }
+    },
+    "403 function_access_restricted": {
+      "error": {
+        "code": "function_access_restricted",
+        "message": "Access Restricted - Your current Subscription Plan does not support this API Function."
+      }
+    },
+    "403 api_access_blocked": {
+      "error": {
+        "code": "api_access_blocked",
+        "message": "Your API access has been temporarily disabled. Please upgrade your Subscription Plan or contact support."
+      }
+    },
+    "404 invalid_api_function": {
+      "error": {
+        "code": "invalid_api_function",
+        "message": "This API Function does not exist."
+      }
+    },
+    "404 404_not_found": {
+      "error": {
+        "code": "404_not_found",
+        "message": "404 - The requested resource could not be found. Please try again or contact support."
+      }
+    },
+    "429 usage_limit_reached": {
+      "error": {
+        "code": "usage_limit_reached",
+        "message": "Your monthly usage limit has been reached. Please upgrade your Subscription Plan."
+      }
+    },
+    "429 daily_usage_limit_reached": {
+      "error": {
+        "code": "daily_usage_limit_reached",
+        "message": "Your daily usage limit has been reached. Please try again tomorrow or upgrade your subscription plan."
+      }
+    },
+    "429 fair_use_limit_reached": {
+      "error": {
+        "code": "fair_use_limit_reached",
+        "message": "Your fair use limit has been reached. [Please contact support: support@apilayer.com]"
+      }
+    },
+    "429 rate_limit_reached": {
+      "error": {
+        "code": "rate_limit_reached",
+        "message": "You have exceeded the maximum rate limitation allowed on your subscription plan. Please refer to the \"Rate Limits\" section of the API Documentation for details. "
+      }
+    },
+    "500 internal_error": {
+      "error": {
+        "code": "internal_error",
+        "message": "An error has occurred. [Technical Support: support@apilayer.com]"
+      }
+    },
+    "503 maintenance_mode": {
+      "error": {
+        "code": "maintenance_mode",
+        "message": "An unexpected error ocurred. [Technical Support: support@apilayer.com]"
+      }
+    }
+  }
+}
