@@ -20,6 +20,10 @@ dependencies = [
   "structlog==26.1.0",
   "httpx==0.28.1",
   "pillow==12.3.0",
+  # Pulled in by FastAPI (>=1.44.0, no upper bound). 1.46.0 deprecated `opentelemetry._logs`,
+  # which FastAPI's telemetry module imports, and pytest turns the warning into an error. Pinned
+  # to the last release before it; lift the pin when FastAPI imports `opentelemetry.logs`.
+  "opentelemetry-api==1.45.3",
 ]
 
 [project.optional-dependencies]
