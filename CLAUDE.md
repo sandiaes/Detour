@@ -15,8 +15,7 @@ different itineraries and recalculates when the user adds places or restaurants.
 legs with time zones, a local check-in reminder, the notification permission, trip file version 3), ADR 036
 (aviationstack for status; the Free plan's permitted use is unsettled: the APILayer SaaS agreement calls free
 use "testing and evaluation", so the owner is asked to get written confirmation before the key goes into
-Render), ADR 037 (a poller inside the API and push through FCM; FCM's pages were not reachable, so it is not
-verified). Questions for the owner are at the top of each ADR.
+Render), ADR 037 (a poller inside the API and push through FCM; FCM is no-cost, read 2026-12-09). Questions for the owner are at the top of each ADR.
 
 **Trip settings can change the start date** (2026-11-17, ADR 021 decision 106, owner request; tests only): a calendar under "Trip dates", for entering past trips with future dates first and moving them to the real dates, then marking them as past.
 

@@ -6,8 +6,9 @@
   far do not settle whether the Free plan may be used for an app in everyday use (see "The terms").
 - **Date:** 2026-12-09
 - **Verification:** ◐ **Partly verified.** Pages read on 2026-12-09 are listed under "Sources".
-  `apilayer.com` is **not reachable** from this environment (the network refuses the host), so
-  any terms published only there are not read. No call was made to the API: the owner chose to skip
+  `apilayer.com` was first refused by this environment's network; the owner allowed it the same
+  day. Its `/terms` and `/privacy` answer 404, and its home page's "Terms" and "Privacy policy" links
+  lead to the Idera pages read below, so there are no other APILayer terms to read. No call was made to the API: the owner chose to skip
   the hand-made calls of step 0, so everything below comes from documentation, not from responses.
 - **Related:** [`035-flights-and-check-in-reminders.md`](035-flights-and-check-in-reminders.md),
   [`037-flight-alerts.md`](037-flight-alerts.md), [`005-free-managed-hosting.md`](005-free-managed-hosting.md),
@@ -21,7 +22,7 @@
 | 1 | **May the Free plan be used for Detour in everyday use?** The pricing page says Free is "Personal use" and "Non-Commercial Use". The FAQ says the Free plan is for trying the API out. The APILayer Master SaaS Subscription Agreement, section 16, says free use ("Freeware") is "solely for Customer's own testing and evaluation purposes". No page defines "non-commercial". | **Ask apilayer in writing** from your own e-mail (the API's error messages name `support@apilayer.com`; the Free plan has "No Support", so an answer is not guaranteed): "Can a personal app with no revenue, used by two people and not published in any store, use the Free plan to check about 15 flights a month?" Until a written yes: build step 3 against the fixtures only and **do not put the key in Render**. If the answer is no, choose between the **Basic plan** ($49.99 a month, an amendment to ADR 005) and **stopping after ADR 035** (flights and reminders, no status). CLAUDE.md rule 4: "A free trial is not a free tier." |
 | 2 | **Can the aviationstack key go into Render's settings?** | **Yes, only there**, as `DETOUR_AVIATIONSTACK_KEY` (decision 12). It is not needed in GitHub: no workflow calls aviationstack. |
 | 3 | **The budget:** six checks per flight with the first at 3 h before departure, at most 95 polled calls in **any 31 days** and 5 kept for "Refresh now" (decision 6). The brief proposed seven checks, the first at 26 h. | **Six checks, a rolling 31 days.** The documentation does not say how far ahead `/v1/flights` returns a flight, so a 26 h check could spend a call for nothing. Also, the billing month's start is not stated, and a rolling 31-day cap stays under 100 whatever day aviationstack's month starts on. About 15 flights in any 31 days. |
-| 4 | **Allow `apilayer.com` for a session**, or read its terms yourself and report them (as for Geofabrik in `api-evaluation.md` section 15)? | **Allow it for the next session** so the terms are read and quoted. The answer to question 1 matters more. |
+| 4 | ~~Allow `apilayer.com`~~ | **Done 2026-12-09:** the owner allowed the host. It holds no further terms (see "Verification"). |
 
 ## Context
 
@@ -315,7 +316,7 @@ From <https://docs.apilayer.com/aviationstack/docs/getting-started>,
 - Status is best-effort. Gates and estimates depend on the airport and airline; a missing value
   reads "not known yet", and an unknown time basis shows delays only.
 - The open points are named, so a later session can close them: the Free plan's permitted use,
-  `apilayer.com`'s terms, the time basis, how far ahead `/v1/flights` reaches, the billing month and
+  the time basis, how far ahead `/v1/flights` reaches, the billing month and
   key reset.
 
 ## Sources (read 2026-12-09)
@@ -332,5 +333,5 @@ From <https://docs.apilayer.com/aviationstack/docs/getting-started>,
 | <https://www.ideracorp.com/legal/apilayer/apilayer-data-processing-terms>, `/Legal/APILayer/Subprocessors` | ✅ |
 | <https://www.ideracorp.com/Legal/PrivacyPolicy>, `/Legal/APILayer/PrivacyStatement` | ◐ the end of each page was read through a summary |
 | <https://www.ideracorp.com/Legal/Terms-of-Use> (where aviationstack.com/terms leads) | ✅ |
-| <https://apilayer.com/terms>, <https://apilayer.com/privacy> | ✗ host refused by this environment's network |
+| <https://apilayer.com/terms>, <https://apilayer.com/privacy> | 404 (after the owner allowed the host); <https://apilayer.com/> links to the Idera pages above |
 | <https://docs.apilayer.com/aviationstack/docs/aviationstack-api-v-1-0-0> | ✗ 404 (the OpenAPI definition above replaces it) |

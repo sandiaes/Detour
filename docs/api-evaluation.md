@@ -71,7 +71,7 @@ says happens above the free allowance.
 | Exchange rates | Frankfurter, fetched daily by backend and stored | PERSONAL, ANY if self-hosted | ECB daily XML; fawazahmed0 | ExchangeRate-API open access |
 | Photo storage (future) | On-device files + metadata | ANY | Cloudflare R2 or Backblaze B2 for backup | Supabase free, MinIO |
 | Flight status (ADR 036, proposed) | aviationstack Free, through the backend | PERSONAL only if apilayer confirms (16.1) | Last known value, labelled; then "unknown" | FlightStats (Cirium), OAG (trials only) |
-| Push notifications (ADR 037, proposed) | FCM HTTP v1 from the backend | **Not verified** (16.3) | None: status still shows on read; the check-in reminder is local | Expo push service |
+| Push notifications (ADR 037, proposed) | FCM HTTP v1 from the backend | ANY (no-cost; 16.3) | None: status still shows on read; the check-in reminder is local | Expo push service |
 
 ---
 
@@ -873,16 +873,15 @@ mledoze/countries; ECB reference rates. ODbL share-alike and attribution obligat
 | Cloudflare R2 payment-method requirement | Photo phase | Photo phase |
 | MapLibre React Native offline packs | Offline maps, if ever wanted | Post-MVP |
 | aviationstack: whether the Free plan may be used beyond evaluation (SaaS agreement section 16) | ADR 036 cannot be accepted without it | Before the key goes into Render (owner, in writing) |
-| aviationstack: `apilayer.com` terms and privacy pages | Host refused by the development environment's network | Before ADR 036 is accepted |
 | aviationstack: time basis of `scheduled`/`estimated`/`actual`, how far ahead `/v1/flights` reaches, billing-month start, key reset | Not documented; decides what the app may show and when the first check runs | First real responses (plan step 8) |
-| FCM price, quotas, token rules, OAuth scope, whether the `google-services.json` key is public | `firebase.google.com` refused by the development environment's network | Before ADR 037 is accepted |
+| Firebase Data Processing and Security Terms | Named by Firebase's terms page for FCM; not read | Before ADR 037 is accepted |
 
 ## 16. Flight status and push notifications (read 2026-12-09)
 
 Added for ADRs 035 to 037 (plan: `docs/briefs/plan-flight-status-aviationstack.md`). The quotes, and
 the list of pages read, are in ADR 036 and ADR 037.
 
-### 16.1 aviationstack (apilayer) — ◐ Partly verified (pricing, FAQ, documentation, OpenAPI definition and the APILayer SaaS agreement read; `apilayer.com` not reachable; no API call made)
+### 16.1 aviationstack (apilayer) — ◐ Partly verified (pricing, FAQ, documentation, OpenAPI definition and the APILayer SaaS agreement read; `apilayer.com` holds no other terms; no API call made)
 
 - **Use:** flight status for flights the user entered: status, terminal, gate, baggage belt, delay, scheduled, estimated and actual times (`GET /v1/flights`).
 - **Type:** commercial API by Apilayer Data Products GmbH (Vienna), an Idera company.
@@ -908,7 +907,18 @@ the list of pages read, are in ADR 036 and ADR 037.
 - **Decision:** not used (ADR 037, question 6). Detour sends to FCM directly with `getDevicePushTokenAsync` tokens (<https://docs.expo.dev/push-notifications/sending-notifications-custom/>).
 - Sources: <https://docs.expo.dev/push-notifications/sending-notifications/>, <https://docs.expo.dev/push-notifications/push-notifications-setup/>, <https://docs.expo.dev/push-notifications/fcm-credentials/>
 
-### 16.3 Firebase Cloud Messaging (HTTP v1) — ⚠ Not verified
+### 16.3 Firebase Cloud Messaging (HTTP v1) — ✅ Verified (pages show "Last updated 2026-12-09 UTC"; the Data Processing and Security Terms not read)
 
-- `firebase.google.com` is refused by the development environment's network. Price, quotas, message size, time-to-live, token lifetime, the OAuth scope and data-processing terms are **not read**. Do not rely on any figure until they are; the owner is asked to allow the host (ADR 037, question 5).
-- What is known from Expo's pages only: the send URL `https://fcm.googleapis.com/v1/projects/<project>/messages:send` with an OAuth2 access token; Android apps register with `google-services.json`.
+- **Use:** push to Android phones, sent by the backend (ADR 037).
+- **Price:** "Cloud Messaging (FCM)" is "No-cost" (<https://firebase.google.com/pricing>).
+- **Quota:** "The default quota of 600k messages per minute"; over it, "429 RESOURCE_EXHAUSTED"; "subject to change" (<https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas>).
+- **Card:** no (no-cost product).
+- **Time-to-live:** "0 to 2,419,200 seconds (28 days)", default "four weeks". High priority is for "time-sensitive, user visible content".
+- **Tokens:** expired after "270 days" inactive on Android; "UNREGISTERED (HTTP 404)" and "INVALID_ARGUMENT (HTTP 400)" mark invalid ones (<https://firebase.google.com/docs/cloud-messaging/manage-tokens>).
+- **Auth:** OAuth 2.0 from a service account, scope `https://www.googleapis.com/auth/firebase.messaging`.
+- **Client key:** "API keys restricted to Firebase services do not need to be treated as secrets" (<https://firebase.google.com/docs/projects/api-keys>).
+- **Terms:** Google APIs Terms of Service (<https://developers.google.com/terms>, "Last modified: November 9, 2021"; a privacy policy is required; California law) and the Firebase Data Processing and Security Terms (not read).
+- **Data:** Firebase keeps installation ids "until the Firebase customer makes an API call to delete the ID" (<https://firebase.google.com/support/privacy>).
+- **Risks:** needs Google Play services on the phone; quotas "subject to change".
+- **Fallback:** none for push; status still shows on read and the check-in reminder is local.
+- **Tier:** **ANY** for this use (no-cost, tiny volume), within Google's terms.

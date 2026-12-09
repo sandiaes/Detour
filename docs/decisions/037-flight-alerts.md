@@ -2,13 +2,12 @@
 
 - **Status:** **Proposed** on 2026-12-09 (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). Nothing is built. **Cannot be accepted** until two things are done: Firebase Cloud
-  Messaging's price and terms are read on Google's pages (the host `firebase.google.com` is refused
-  by this environment's network, see question 5), and ADR 036 is accepted.
+  step 0). Nothing is built. Cannot be accepted before ADR 036, because alerts need its status.
 - **Date:** 2026-12-09
-- **Verification:** Expo's push pages ✅ read on 2026-12-09. **FCM** ✗ **not read**: every
-  `firebase.google.com` page failed. Nothing about FCM's price, quotas or token rules below comes
-  from a page read in this ADR.
+- **Verification:** ✅ Expo's push pages and Firebase's pages on FCM were read on 2026-12-09.
+  `firebase.google.com` was first refused by this environment's network; the owner allowed it the
+  same day. The Firebase Data Processing and Security Terms were not read; Firebase's terms page
+  only names them.
 - **Related:** [`035-flights-and-check-in-reminders.md`](035-flights-and-check-in-reminders.md),
   [`036-aviationstack-flight-status.md`](036-aviationstack-flight-status.md),
   [`034-people-devices-and-shared-trips.md`](034-people-devices-and-shared-trips.md) (people,
@@ -25,7 +24,7 @@
 | 2 | **Which alerts:** gate assigned, gate changed, delay of 15 min or more, cancelled, diverted, departed, landed? | **Gate assigned, gate changed, delay changed by 15 min or more (including "now on time"), cancelled, diverted.** Not departed and landed: the people on the flight know, and with question 1's default nobody else gets alerts. Each one costs nothing extra in calls; it is only about noise. |
 | 3 | **Quiet hours?** | **None.** Alerts happen only from 3 h before departure until the arrival, and each one is about that flight. A 06:00 flight's gate change at 04:30 is exactly when it matters. Android lets the user mute the "Flight alerts" channel. |
 | 4 | **Can the FCM service-account key go into Render's settings**, and the Android app's Firebase file (`google-services.json`) into a GitHub secret? | **Yes.** The service-account key goes in Render only (decision 11). The Firebase file is written into the build by the "Android APK" workflow and never committed, because the repository is public. It contains a client key that ends up inside the APK: see decision 12. |
-| 5 | **Allow `firebase.google.com` for a session**, so FCM's price, limits and terms can be read and quoted (CLAUDE.md rule 4)? | **Yes, before this ADR is accepted.** Without it, FCM is an unverified provider. |
+| 5 | ~~Allow `firebase.google.com`~~ | **Done 2026-12-09:** the owner allowed the host; the pages are quoted under "What Firebase says". |
 | 6 | **Push through FCM directly, or through Expo's push service?** | **FCM directly** (decision 8). The APK is built with `expo prebuild` and Gradle, with no Expo account or EAS project. Expo's service would add a second party that holds the tokens and the FCM key. |
 
 ## Context
@@ -69,13 +68,46 @@ flights while no one has the app open**, and **a way to reach a phone that is cl
   license)." The plan tables do not mention push notifications. **No price or free allowance for
   push is stated.**
 
-### What is not verified (FCM)
+### What Firebase says (read 2026-12-09)
 
-To be read on Google's official pages before acceptance (question 5): FCM's price (believed to be
-no-cost, **not verified**); sending quotas and throttling; message size; the longest time-to-live;
-when a token goes stale and which error means "unregistered"; the OAuth scope for the HTTP v1 API;
-whether the API key inside `google-services.json` is meant to be public; and Firebase's data
-processing terms.
+Each Firebase page shows "Last updated 2026-12-09 UTC".
+
+- **Price**, <https://firebase.google.com/pricing>: "Cloud Messaging (FCM)" is listed as
+  "No-cost", among the "No-cost Products".
+- **Quota**, <https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas>: "The default
+  quota of 600k messages per minute covers over 99% of FCM developers". Over the quota, FCM serves
+  "HTTP status code 429 RESOURCE_EXHAUSTED". "Client errors (HTTP status code 400-499) are counted
+  (excluding 429s)." "The limits discussed in this section are subject to change."
+- **Time-to-live**, <https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-lifespan>:
+  "The value must be a duration from 0 to 2,419,200 seconds (28 days)". Without it, a message lasts
+  "a maximum period of four weeks".
+- **Priority**, <https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-priority>:
+  "FCM attempts to deliver high priority messages immediately even if the device is in Doze mode.
+  High priority messages are for time-sensitive, user visible content." Normal priority, for a
+  backgrounded app: "delivery may be delayed".
+- **Tokens**, <https://firebase.google.com/docs/cloud-messaging/manage-tokens>: "For Android, when a
+  registration has been inactive for 270 days, FCM considers it expired". Errors meaning an invalid
+  or expired token: "UNREGISTERED (HTTP 404)" and "INVALID_ARGUMENT (HTTP 400)". The second counts
+  only "if the payload is completely valid".
+- **Authorisation**, <https://firebase.google.com/docs/cloud-messaging/send/v1-api>: "A short-lived
+  OAuth 2.0 access token derived from a service account"; "request the scope
+  https://www.googleapis.com/auth/firebase.messaging."
+- **The key in `google-services.json`**, <https://firebase.google.com/docs/projects/api-keys>: "API
+  keys restricted to Firebase services do not need to be treated as secrets, and it's safe to
+  include them in your code or configuration files." Also: "All Firebase-provisioned API keys are
+  automatically restricted", and "you should review and apply appropriate restrictions and limits to
+  them."
+- **Data**, <https://firebase.google.com/support/privacy>: "Firebase Cloud Messaging uses Firebase
+  installation IDs to determine which devices to deliver messages to." "Firebase retains Firebase
+  installation IDs until the Firebase customer makes an API call to delete the ID".
+- **Terms**, <https://firebase.google.com/terms>: Cloud Messaging is under the "Google APIs Terms of
+  Service" and the "Firebase Data Processing and Security Terms". The Google APIs Terms
+  (<https://developers.google.com/terms>, "Last modified: November 9, 2021") require: "You will
+  provide and adhere to a privacy policy for your API Client that clearly and accurately describes
+  to users of your API Client what user information you collect". Detour's is `docs/privacy.md`. The
+  governing law is California.
+- **Message size:** not found on the Firebase pages read. Expo's page gives "at most 4096 bytes",
+  and Detour's alerts are far smaller.
 
 ## Decision
 
@@ -136,22 +168,25 @@ processing terms.
 8. **FCM HTTP v1, sent by the backend directly** (question 6). The app gets the raw FCM token with
    `getDevicePushTokenAsync()`. The backend posts each message to
    `https://fcm.googleapis.com/v1/projects/<project>/messages:send` with an OAuth2 access token made
-   from the service-account key. The token is cached until shortly before it expires. The library
+   from the service-account key, with the scope `https://www.googleapis.com/auth/firebase.messaging`.
+   The token is cached until shortly before it expires. The library
    that signs the OAuth request is chosen at build, pinned, and checked by
    `tools/check_dependencies.py`. FCM gets an adapter like the others: a timeout, a daily budget
    counter in `app.provider_usage` (`fcm`, a ceiling of 200 a day), the circuit breaker, and no
    calls from tests, CI or the app.
 9. **The message.** A notification with a title and body from the templates below, plus data with
    the trip id and day, so that tapping it opens the trip on that day. Android channel
-   "flight-alerts", high priority. The time-to-live is set so an alert expires when it no longer
-   matters: gate and delay alerts at the departure, cancelled and diverted alerts 12 h after the
-   scheduled departure (the figures are checked against FCM's limits once its pages are read).
+   "flight-alerts", **high priority** (time-sensitive and visible, as Firebase describes it). The
+   time-to-live is set so an alert expires when it no longer matters: gate and delay alerts at the
+   departure, cancelled and diverted alerts 12 h after the scheduled departure. All are well inside
+   FCM's 28 days.
    Nothing else is in the payload: no person's name, no booking, no trip name.
 10. **Push tokens.** `app.device_push_token` (device id, token, platform, updated_at), one per device
     (ADR 034's devices). `PUT /v1/me/devices/{id}/push-token` and `DELETE` work only for the
     caller's own device. A token is deleted when its device is removed
-    (`DELETE /v1/me/devices/{id}`), when the switch is turned off, and when FCM answers that it is no
-    longer registered. The app sends the token again at start if it changed. Tokens are never
+    (`DELETE /v1/me/devices/{id}`), when the switch is turned off, and when FCM answers
+    `UNREGISTERED` (404), or `INVALID_ARGUMENT` (400) for a message that is otherwise valid. FCM
+    expires a token after 270 days without contact. The app sends the token again at start if it changed. Tokens are never
     logged: the redaction in `logging.py` gains them, with a test.
 
 ### 5. Keys and files
@@ -163,11 +198,10 @@ processing terms.
 12. **App side:** the Firebase file goes in the GitHub secret `DETOUR_GOOGLE_SERVICES_JSON`. The
     "Android APK" workflow writes it to disk before `expo prebuild`, never prints it, and deletes it
     after the build. `app.json` points `expo.android.googleServicesFile` at that path. The file
-    contains a Firebase **client API key**, which ends up in the APK. That contradicts
-    `docs/security.md` 2.1 ("There are none") unless Google's pages confirm that this key is an
-    identifier, not a secret, and how to restrict it to Detour's package and signing key. Until
-    then, section 2.1 is amended to name it, and the key is restricted in the Google Cloud console
-    to the Android app and the FCM API.
+    contains a Firebase **client API key**, which ends up in the APK. Firebase says a key
+    "restricted to Firebase services" does not need to be treated as a secret. `docs/security.md`
+    2.1 ("There are none") is amended to name it and to say why it is not a secret. The owner checks
+    in the Google Cloud console that its API restrictions list only Firebase APIs.
 
 ### 6. Texts (fixed templates, English)
 
@@ -192,8 +226,11 @@ processing terms.
 ### 7. Privacy and documents
 
 15. **What leaves the server:** to Google, a push token, the notification text (flight number,
-    destination name, gate, delay) and the trip id and day. `docs/privacy.md` says so, and says that
-    alerts are off until switched on. `docs/backups.md` includes the new tables. `docs/deployment.md`
+    destination name, gate, delay) and the trip id and day. On the phone, Firebase keeps an
+    installation id "until the Firebase customer makes an API call to delete the ID": when a device
+    is removed, the server cannot delete it, and the privacy text says so. `docs/privacy.md` says all
+    this (the Google APIs Terms require a privacy policy) and says that alerts are off until
+    switched on. `docs/backups.md` includes the new tables. `docs/deployment.md`
     names the new settings and says that alerts depend on the UptimeRobot monitor.
 
 ### 8. Build order (steps 5 to 7 of the plan)
@@ -223,8 +260,9 @@ processing terms.
 
 - Detour can tell the people on a flight about gate changes, delays, cancellations and diversions,
   within the budget of ADR 036 and while the server is awake.
-- A second provider (FCM) and a second secret on Render. A build-time secret in GitHub. A client key
-  inside the APK, to be confirmed as non-secret on Google's pages.
+- A second provider (FCM, no-cost, 600k messages a minute) and a second secret on Render. A
+  build-time secret in GitHub. A client key inside the APK, which Firebase says is not a secret when
+  restricted to Firebase services.
 - Push depends on Google Play services and on the server staying awake. If the UptimeRobot monitor
   stops or Render restarts, alerts pause and catch up with one call per flight. Status on read and
   the check-in reminder are not affected.
