@@ -2,7 +2,8 @@
 
 - **Status:** **Proposed** on 2026-12-09 (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). Nothing is built. Cannot be accepted before ADR 036, because alerts need its status.
+  step 0). Nothing is built. The owner answered the questions on 2026-12-09 as recommended (see
+  "Owner decisions"). **Accepted together with ADR 036**, because alerts need its status.
 - **Date:** 2026-12-09
 - **Verification:** ✅ Expo's push pages and Firebase's pages on FCM were read on 2026-12-09.
   `firebase.google.com` was first refused by this environment's network; the owner allowed it the
@@ -16,7 +17,7 @@
   background resolver this poller copies), [`../deployment.md`](../deployment.md) ("Keeping it
   awake"), [`../security.md`](../security.md), [`../privacy.md`](../privacy.md)
 
-## Questions for the owner (recommendations first)
+## Questions for the owner (recommendations first; answered 2026-12-09, see "Owner decisions")
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -26,6 +27,20 @@
 | 4 | **Can the FCM service-account key go into Render's settings**, and the Android app's Firebase file (`google-services.json`) into a GitHub secret? | **Yes.** The service-account key goes in Render only (decision 11). The Firebase file is written into the build by the "Android APK" workflow and never committed, because the repository is public. It contains a client key that ends up inside the APK: see decision 12. |
 | 5 | ~~Allow `firebase.google.com`~~ | **Done 2026-12-09:** the owner allowed the host; the pages are quoted under "What Firebase says". |
 | 6 | **Push through FCM directly, or through Expo's push service?** | **FCM directly** (decision 8). The APK is built with `expo prebuild` and Gradle, with no Expo account or EAS project. Expo's service would add a second party that holds the tokens and the FCM key. |
+
+## Owner decisions (2026-12-09)
+
+All as recommended:
+
+1. **Alerts go to the people on the flight**, chosen in "Who's on this flight", with every trip member
+   ticked by default. ADR 035's flight object gains `travellers` when this is built.
+2. **Alerts:** gate assigned, gate changed, delay changed by 15 min or more (including "now on time"),
+   cancelled, diverted. **Not** departed or landed.
+3. **No quiet hours.**
+4. **The FCM service-account key goes in Render's settings**, and the Firebase file
+   (`google-services.json`) in a GitHub secret, written into the build and never committed.
+5. `firebase.google.com` was allowed on 2026-12-09; FCM's pages are quoted below.
+6. **Push goes to FCM directly**, not through Expo's push service.
 
 ## Context
 
@@ -140,7 +155,7 @@ Each Firebase page shows "Last updated 2026-12-09 UTC".
    - `delay_changed`: the departure delay differs by **15 minutes or more** from the last alerted
      delay (0 at the start), so "now on time" is an alert too;
    - `cancelled`, `diverted`: the status became that value;
-   - `departed`, `landed`: only if the owner keeps them (question 2).
+   - departed and landed are **not** alerted (owner decision 2); they show on read.
 
    Terminal changes ride along in the gate texts. The arrival gate and baggage belt are shown on
    read, not alerted.
@@ -152,10 +167,9 @@ Each Firebase page shows "Last updated 2026-12-09 UTC".
 
 ### 3. Who receives what
 
-6. **Recipients** (question 1, recommendation): the people in the leg's `travellers` who are
+6. **Recipients** (owner decision 1): the people in the leg's `travellers` who are
    members of the trip (ADR 034), then each of their devices that has a push token and "Flight
-   alerts on this phone" switched on. If the owner chooses "every member" instead, `travellers` is
-   not added and every member's devices are used. A person who leaves a trip stops receiving its
+   alerts on this phone" switched on. A person who leaves a trip stops receiving its
    alerts at once.
 7. **Per phone switch.** More, "Flight alerts on this phone": off until turned on. Turning it on
    creates the "Flight alerts" channel, asks for `POST_NOTIFICATIONS` if not yet allowed (ADR 035,
@@ -217,11 +231,10 @@ Each Firebase page shows "Last updated 2026-12-09 UTC".
     | `FLIGHT_ON_TIME` | "{flight} to {city} is now expected on time" |
     | `FLIGHT_CANCELLED` | "{flight} to {city} is shown as cancelled. Check with your airline." |
     | `FLIGHT_DIVERTED` | "{flight} to {city} is shown as diverted. Check with your airline." |
-    | `FLIGHT_DEPARTED`, `FLIGHT_LANDED` | "{flight} to {city} has departed" / "has landed" (only if kept, question 2) |
 
     No other wording, no generated text (hard constraint 1). Gates and terminals are shown as the
     provider gives them (at most 4 characters, ADR 036).
-14. **No quiet hours** (question 3).
+14. **No quiet hours** (owner decision 3).
 
 ### 7. Privacy and documents
 

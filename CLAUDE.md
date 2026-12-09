@@ -10,12 +10,14 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are proposed** (2026-12-09, owner request; plan in
-`docs/briefs/plan-flight-status-aviationstack.md`; **nothing built**): ADR 035 (mode `flight` on transport
-legs with time zones, a local check-in reminder, the notification permission, trip file version 3), ADR 036
-(aviationstack for status; the Free plan's permitted use is unsettled: the APILayer SaaS agreement calls free
-use "testing and evaluation", so the owner is asked to get written confirmation before the key goes into
-Render), ADR 037 (a poller inside the API and push through FCM; FCM is no-cost, read 2026-12-09). Questions for the owner are at the top of each ADR.
+**Flights, check-in reminders and flight status are decided, not built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`; the owner said not to start step 1 yet). ADR 035, **accepted**:
+mode `flight` on transport legs with time zones, a check-in reminder on the phone **on by default at 48 h**, typed
+airport codes with **Lisbon Humberto Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification
+permission, trip file version 3. ADR 036, aviationstack for status, **stays Proposed until apilayer confirms in
+writing** that the Free plan may be used this way (the APILayer SaaS agreement calls free use "testing and
+evaluation"); until then the key is not put in Render. ADR 037, a poller inside the API and push through FCM
+(no-cost, read 2026-12-09), accepted together with ADR 036.
 
 **Trip settings can change the start date** (2026-11-17, ADR 021 decision 106, owner request; tests only): a calendar under "Trip dates", for entering past trips with future dates first and moving them to the real dates, then marking them as past.
 

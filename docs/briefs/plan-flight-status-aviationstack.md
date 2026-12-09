@@ -12,6 +12,11 @@ the hand-made calls, so **no real response was recorded**: what only real respon
 listed in ADR 036. The ADRs supersede section 2 of this plan where they differ (six checks, a rolling
 31-day cap).
 
+**Owner's answers, 2026-12-09:** check-in reminder on by default at 48 h; typed airport codes with
+Lisbon Humberto Delgado (`LIS`) as the default airport; everything else as recommended. ADR 035 is
+accepted; ADR 036 waits for apilayer's written answer on the Free plan, and ADR 037 goes with it.
+Step 1 is not to be started until the owner says so.
+
 **What the owner asked for:** the basic flight features other trip apps have: flight status, gate
 changes, delays, cancellations and a check-in reminder. The comparison with TripIt, Lambus and the
 others, and the choice of aviationstack over FlightStats (Cirium), AeroDataBox and FlightAware, were

@@ -1,8 +1,10 @@
 # ADR 035 — Flights in the plan and check-in reminders
 
-- **Status:** **Proposed** on 2026-12-09 (owner request: "the basic flight features other trip apps
-  have"; plan in [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). Nothing is built.
+- **Status:** **Accepted** on 2026-12-09: the owner answered the three questions below (see "Owner
+  decisions"; questions 1 and 2 differ from the recommendation). Written as **Proposed** the same day
+  (owner request: "the basic flight features other trip apps have"; plan in
+  [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
+  step 0). **Nothing is built**; the owner said not to start step 1 yet.
 - **Date:** 2026-12-09
 - **Amends:** [`032-manual-transport-legs.md`](032-manual-transport-legs.md) (a seventh mode,
   `flight`, and time zones on a leg), [`028-trip-export-and-import.md`](028-trip-export-and-import.md)
@@ -13,7 +15,7 @@
   [`034-people-devices-and-shared-trips.md`](034-people-devices-and-shared-trips.md),
   [`017-no-budgets-currencies-or-prices.md`](017-no-budgets-currencies-or-prices.md)
 
-## Questions for the owner (recommendations first)
+## Questions for the owner (recommendations first; answered 2026-12-09, see "Owner decisions")
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -21,9 +23,19 @@
 | 2 | **Airports:** typed IATA codes only in the first version, or a table of airports (names, codes, positions) loaded from an open data set? | **Typed codes only.** An airport table is a new data source: it needs its own ADR, with its licence and terms read. That can come later without changing what is stored here. |
 | 3 | **Where a flight's time zones come from** when the user does not pick one (decision 4)? | **From the leg's From and To points** (the nearest GeoNames city, already imported), then **from the trip's city on that day, shown for the user to confirm**, then **the user picks it**. A time zone is never filled in silently from a guess. |
 
+## Owner decisions (2026-12-09)
+
+1. **The check-in reminder is on by default, 48 h before departure** (not the recommendation). Decisions
+   7 and 11 are written to match: every flight with a departure time and zone gets a reminder unless
+   the user turns it off or changes the hours.
+2. **Typed airport codes, with Lisbon Humberto Delgado (`LIS`) as the default airport** (decision 4a).
+   Other airports are typed codes. No airport table.
+3. **Time zones** as recommended (decision 4), with the default airport's zone added first.
+
 Smaller choices made here without a question (the owner may change any): flight fields in one
 `flight` object inside the leg's `transport` value (decision 2), the flight's end on the plan in
-the arrival city's clock (decision 5), and the reminder kept per phone (decision 8).
+the arrival city's clock (decision 5), the reminder kept per phone (decision 8), and the home
+airport prefilled as From, or as To on the trip's last day (decision 4a).
 
 ## Context
 
@@ -81,6 +93,9 @@ through a summary and is marked as such below.
    - `from_airport` and `to_airport`: 3 letters, upper case (for example `LIS`, `FCO`).
    - `departure_tz` and `arrival_tz`: IANA zone names checked against `zoneinfo`.
 
+   ADR 037 (owner decision 1 there) adds `travellers`, the person ids of the trip members on this
+   flight, all members by default, when alerts are built; until then it does not exist.
+
    **Every field is optional.** A flight without a carrier and number is still a leg. It simply
    gets no status (ADR 036). A flight without `departure_tz` gets no reminder until the user picks
    one. No airline names, seats, booking references, fares or ticket numbers are stored (ADR 017,
@@ -92,8 +107,16 @@ through a summary and is marked as such below.
 
 ### 2. Time zones
 
+4a. **The default airport** (owner decision 2). A per-phone setting under More, "Home airport", holds
+   an airport code, its name and its zone. It starts as **`LIS`, "Lisbon Humberto Delgado",
+   `Europe/Lisbon`**, entered once here by the owner, not looked up. On a new flight, the From airport
+   is prefilled with it. On a flight added on the trip's last day, the To airport is prefilled with it
+   instead, because that is usually the flight home. The user can type over either. Every other
+   airport is a typed code. The setting is not uploaded, shared or exported.
 4. **Where the zones come from** (question 3). When the user saves a flight, the app proposes zones
    in this order, and the user confirms or changes them in the form:
+   0. **The default airport's zone**, for a From or To code equal to the home airport's code
+      ("Europe/Lisbon, your home airport").
    1. **From the leg's From or To point**, when it was picked from the trip (a city, stop or stay
       has a point): the time zone of the nearest `geo.city` with a time zone (GeoNames, already
       imported under its recorded licence). This uses no new data.
@@ -101,8 +124,8 @@ through a summary and is marked as such below.
       user to confirm**: "Time zone: Europe/Lisbon (from Lisbon, your city that day)".
    3. **Otherwise the user picks a zone** from a searchable list of IANA names.
 
-   A zone is stored only after the user has seen it. A typed airport code (question 2) does not
-   give a zone, because no airport table exists. If a provider later reports a different zone for
+   A zone is stored only after the user has seen it. A typed airport code other than the home
+   airport's (decision 4a) does not give a zone, because no airport table exists. If a provider later reports a different zone for
    the airport (ADR 036), the app shows both and never changes the stored one by itself.
 5. **Times on the plan.** As for every leg, the start is the departure clock time in the departure
    zone. The user enters a length, or an arrival time in the arrival zone, which the app turns into
@@ -120,8 +143,10 @@ through a summary and is marked as such below.
 ### 3. Check-in reminder (local notification)
 
 7. **What it is.** On a flight leg: "Remind me to check in", off or a number of hours before
-   departure (whole hours, 1 to 72). Following question 1, it is off by default and offers 24 h when
-   turned on. The notification is scheduled on the phone for `departure_at` minus the offset, with
+   departure (whole hours, 1 to 72). Following owner decision 1, it is **on by default at 48 h** for
+   every flight that has a departure time and zone. The user can turn it off or change the hours.
+   A reminder whose time has already passed when the flight is saved (a flight less than 48 h away)
+   is not scheduled, and the form says so. The notification is scheduled on the phone for `departure_at` minus the offset, with
    the text "Check in for TP 1234 to Rome: departs 10:05 Lisbon time, <date>" (a fixed template;
    without a flight number it reads "Check in for your flight to Rome"). Tapping it opens the trip on
    that day. **No check-in link, no airline rule and no deadline** are shown, because Detour does not
@@ -141,10 +166,12 @@ through a summary and is marked as such below.
     this a few minutes late."
 11. **Channel and permission.** One channel, "Check-in reminders" (ADR 037 adds "Flight alerts" as
     a second channel, so the user can mute either one in Android settings). The app creates the
-    channel, then asks for `POST_NOTIFICATIONS` (Android 13 and later) **only when the user first
-    turns a reminder on**, after a sentence saying why: "Detour needs permission to show
-    notifications so it can remind you to check in." If the user refuses, the switch goes back to
-    off and the form says how to allow notifications in Android settings.
+    channel, then asks for `POST_NOTIFICATIONS` (Android 13 and later) **when the user first saves a
+    flight with its reminder on** (the default), after a sentence saying why: "Detour needs
+    permission to show notifications so it can remind you to check in, 48 h before departure." It
+    never asks at app start. If the user refuses, the flight is saved, its reminder switch shows off,
+    and the form says how to allow notifications in Android settings; the app does not ask again
+    until the user turns a reminder on.
 
 ### 4. The permission list (amends `docs/security.md` 2.3 and `docs/privacy.md`)
 
@@ -153,8 +180,8 @@ through a summary and is marked as such below.
     does not declare `SCHEDULE_EXACT_ALARM` or `USE_EXACT_ALARM` (checked with
     `npx expo config --type introspect`, like the blocked permissions). Location and "draw over
     other apps" stay blocked. `docs/privacy.md` changes from "asks for no permission beyond the
-    internet" to "asks for one permission, notifications, and only when you turn on a reminder or
-    flight alerts". `expo-notifications` is added at the exact version that matches Expo SDK 58,
+    internet" to "asks for one permission, notifications, when you first save a flight (for its
+    check-in reminder) or turn on flight alerts". `expo-notifications` is added at the exact version that matches Expo SDK 58,
     with its config plugin, and the native project is never edited by hand (CLAUDE.md).
 
 ### 5. Trip file version 3 (amends ADR 028)
@@ -194,7 +221,9 @@ through a summary and is marked as such below.
 | Zones on every item and day | It would touch every screen and the planner. Only a flight crosses zones within one item; other legs between zones are rare and can use the flight's rule later. |
 | Guess the zone from the airport code | There is no airport table (question 2), and guessing is not allowed (hard constraint 5). |
 | An airport table from an open data set now | A new data source, needing its own ADR with its licence and terms read. Typed codes are enough for status lookups (ADR 036 needs only the codes). |
-| Reminder on by default at 24 h | It would ask for the notification permission for every flight added, and the 24 h figure would look like an airline rule. |
+| Reminder off until the user sets one (the recommendation) | The owner chose on by default at 48 h: a reminder is the point of entering a flight. The permission prompt moves to the first saved flight. |
+| Reminder at 24 h | The owner chose 48 h. Either is the user's value, not an airline rule; the form lets the user change it. |
+| A server-side home airport per person | A per-phone setting is enough for a prefill, and needs no migration. |
 | Reminder sent by the server as a push | It would need ADR 037's provider for something the phone can do alone and offline. |
 | Exact alarms | Denied by default on Android 14 and later, so it would need another permission screen; a few minutes late is acceptable for check-in. |
 | Store the reminder on the server, shared by the trip | Each traveller decides their own reminder, and the server would learn nothing useful from it. |
@@ -203,7 +232,8 @@ through a summary and is marked as such below.
 
 - Flights are first-class legs with zones, so ADR 036 can ask a provider about them and ADR 037
   can alert about them. A flight with no number still works as a leg.
-- The app asks for its first permission, and only when the user turns a reminder on. The privacy
+- The app asks for its first permission when the user first saves a flight (its reminder is on by
+  default). The privacy
   and security documents change in the same step.
 - One new pinned Expo module. Nothing native is edited by hand.
 - The trip file moves to version 3. Old files keep importing, and an older app refuses a new file.

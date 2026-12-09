@@ -2,8 +2,9 @@
 
 - **Status:** **Proposed** on 2026-12-09 (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). Nothing is built. **Cannot be accepted** until question 1 is answered: the terms read so
-  far do not settle whether the Free plan may be used for an app in everyday use (see "The terms").
+  step 0). Nothing is built. The owner answered the questions on 2026-12-09 as recommended (see
+  "Owner decisions"). **Stays Proposed until apilayer answers in writing** whether the Free plan may
+  be used this way (question 1): the terms read do not settle it (see "The terms").
 - **Date:** 2026-12-09
 - **Verification:** ◐ **Partly verified.** Pages read on 2026-12-09 are listed under "Sources".
   `apilayer.com` was first refused by this environment's network; the owner allowed it the same
@@ -15,7 +16,7 @@
   [`007-licence-apache-2.md`](007-licence-apache-2.md) (the repository is public),
   [`../api-evaluation.md`](../api-evaluation.md) section 16, [`../security.md`](../security.md)
 
-## Questions for the owner (recommendations first)
+## Questions for the owner (recommendations first; answered 2026-12-09, see "Owner decisions")
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -23,6 +24,17 @@
 | 2 | **Can the aviationstack key go into Render's settings?** | **Yes, only there**, as `DETOUR_AVIATIONSTACK_KEY` (decision 12). It is not needed in GitHub: no workflow calls aviationstack. |
 | 3 | **The budget:** six checks per flight with the first at 3 h before departure, at most 95 polled calls in **any 31 days** and 5 kept for "Refresh now" (decision 6). The brief proposed seven checks, the first at 26 h. | **Six checks, a rolling 31 days.** The documentation does not say how far ahead `/v1/flights` returns a flight, so a 26 h check could spend a call for nothing. Also, the billing month's start is not stated, and a rolling 31-day cap stays under 100 whatever day aviationstack's month starts on. About 15 flights in any 31 days. |
 | 4 | ~~Allow `apilayer.com`~~ | **Done 2026-12-09:** the owner allowed the host. It holds no further terms (see "Verification"). |
+
+## Owner decisions (2026-12-09)
+
+All as recommended:
+
+1. **Ask apilayer in writing** whether the Free plan may be used for Detour. Until a written yes, step
+   3 is built and tested against the fixtures only, and the key is not put in Render. If the answer is
+   no, the owner chooses between the Basic plan and stopping after ADR 035.
+2. **The aviationstack key goes in Render's settings only.**
+3. **Six checks per flight, at most 95 polled calls and 5 refreshes in any 31 days** (decision 8).
+4. `apilayer.com` was allowed on 2026-12-09 and holds no further terms.
 
 ## Context
 
