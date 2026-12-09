@@ -14,10 +14,9 @@ different itineraries and recalculates when the user adds places or restaurants.
 `docs/briefs/plan-flight-status-aviationstack.md`; the owner said not to start step 1 yet). ADR 035, **accepted**:
 mode `flight` on transport legs with time zones, a check-in reminder on the phone **on by default at 48 h**, typed
 airport codes with **Lisbon Humberto Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification
-permission, trip file version 3. ADR 036, aviationstack for status, **stays Proposed until apilayer confirms in
-writing** that the Free plan may be used this way (the APILayer SaaS agreement calls free use "testing and
-evaluation"); until then the key is not put in Render. ADR 037, a poller inside the API and push through FCM
-(no-cost, read 2026-12-09), accepted together with ADR 036.
+permission, trip file version 3. ADR 036, **accepted**: aviationstack's Free plan for status, treated by the owner as
+personal use (the APILayer SaaS agreement's "testing and evaluation" wording is a recorded risk), at most 100 calls
+in any 31 days. ADR 037, **accepted**: a poller inside the API and push through FCM (no-cost, read 2026-12-09).
 
 **Trip settings can change the start date** (2026-11-17, ADR 021 decision 106, owner request; tests only): a calendar under "Trip dates", for entering past trips with future dates first and moving them to the real dates, then marking them as past.
 

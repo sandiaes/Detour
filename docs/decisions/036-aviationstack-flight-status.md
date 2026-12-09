@@ -1,10 +1,11 @@
 # ADR 036 — aviationstack as the flight-status provider
 
-- **Status:** **Proposed** on 2026-12-09 (plan in
+- **Status:** **Accepted** on 2026-12-09 by the owner (see "Owner decisions"). The owner treats
+  Detour as **personal use** of the Free plan and chose not to write to apilayer. The contract's
+  "testing and evaluation" wording stays recorded as a known risk (decision 19). Written as
+  **Proposed** the same day (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). Nothing is built. The owner answered the questions on 2026-12-09 as recommended (see
-  "Owner decisions"). **Stays Proposed until apilayer answers in writing** whether the Free plan may
-  be used this way (question 1): the terms read do not settle it (see "The terms").
+  step 0). **Nothing is built.**
 - **Date:** 2026-12-09
 - **Verification:** ◐ **Partly verified.** Pages read on 2026-12-09 are listed under "Sources".
   `apilayer.com` was first refused by this environment's network; the owner allowed it the same
@@ -27,11 +28,10 @@
 
 ## Owner decisions (2026-12-09)
 
-All as recommended:
-
-1. **Ask apilayer in writing** whether the Free plan may be used for Detour. Until a written yes, step
-   3 is built and tested against the fixtures only, and the key is not put in Render. If the answer is
-   no, the owner chooses between the Basic plan and stopping after ADR 035.
+1. **Personal use, no e-mail to apilayer** (not the recommendation; owner, 2026-12-09: "Lets consider
+   this app is personal use and skip the email to aviationstack. We wont go over the 100 request
+   anyway."). Detour uses the **Free plan** as an app for the owner and their partner, with no
+   revenue and not in any store. The key may go into Render when the build reaches step 3 or 4.
 2. **The aviationstack key goes in Render's settings only.**
 3. **Six checks per flight, at most 95 polled calls and 5 refreshes in any 31 days** (decision 8).
 4. `apilayer.com` was allowed on 2026-12-09 and holds no further terms.
@@ -179,7 +179,7 @@ From <https://docs.apilayer.com/aviationstack/docs/getting-started>,
 3. `GET https://api.aviationstack.com/v1/flights?access_key=…&flight_iata=TP1234`, adding
    `&dep_iata=LIS` when the leg has a From airport. `flight_date` is **not** sent: the overview lists
    it as a Basic feature, and nothing says the Free plan accepts it for today or tomorrow. If the
-   Basic plan is chosen (question 1), `flight_date` is added and the parser stays the same.
+   Basic plan is chosen later (decision 19), `flight_date` is added and the parser stays the same.
 4. **Choosing the record.** Keep the records whose `flight.iata` equals the code, or whose
    `flight.codeshared.flight_iata` equals it. Among them keep those whose `flight_date` equals the
    leg's local departure date and, when known, whose `departure.iata` equals the From airport. If
@@ -306,6 +306,21 @@ From <https://docs.apilayer.com/aviationstack/docs/getting-started>,
        **Not verified here.**
     3. **Off**: flights, reminders and alerts on the user's own data keep working; status disappears.
 
+### 10. The Free plan: the owner's reading, and its risk
+
+19. **Owner decision 1.** The pricing page labels the Free plan "Personal use" and "Non-Commercial
+    Use", and Detour fits those words: two people, no revenue, no store. The APILayer SaaS agreement
+    section 16 describes free use as "testing and evaluation", for a "Freeware Term identified on
+    Apilayer’s website", and no such term is shown. The owner accepts that difference. What follows
+    from it:
+    - **The cap stays hard.** The budget (decision 8) never lets a 31-day window pass 100 calls.
+    - **If apilayer refuses, limits or ends the Free plan for Detour** (an `api_access_blocked`,
+      `inactive_user` or `account_on_hold` error, or an e-mail), status stops as decision 10 says, and
+      the owner chooses between the Basic plan and turning status off (decision 18). Flights,
+      reminders and the rest of the app keep working.
+    - **If Detour ever serves people other than the owner and their partner**, or earns money, this
+      reading no longer holds: the Basic plan or another provider is needed first.
+
 ## Alternatives
 
 | Alternative | Why not (now) |
@@ -321,7 +336,7 @@ From <https://docs.apilayer.com/aviationstack/docs/getting-started>,
 ## Consequences
 
 - Detour gets a first paid-tier-shaped provider. On Free it is limited to about 15 flights in any
-  31 days, and whether Free is allowed at all waits for question 1.
+  31 days. Its Free-plan use rests on the owner's reading of "Personal use" (decision 19).
 - The budget counter learns a rolling window. Logs learn to redact `access_key=`.
 - A new user-facing table in `app` with a short retention. It is included in the encrypted daily
   backup (`docs/backups.md`).

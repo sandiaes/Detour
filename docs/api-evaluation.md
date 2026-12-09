@@ -70,7 +70,7 @@ says happens above the free allowance.
 | Country and currency data | Static seed: GeoNames `countryInfo` + mledoze/countries | ANY | n/a | REST Countries API |
 | Exchange rates | Frankfurter, fetched daily by backend and stored | PERSONAL, ANY if self-hosted | ECB daily XML; fawazahmed0 | ExchangeRate-API open access |
 | Photo storage (future) | On-device files + metadata | ANY | Cloudflare R2 or Backblaze B2 for backup | Supabase free, MinIO |
-| Flight status (ADR 036, proposed) | aviationstack Free, through the backend | PERSONAL only if apilayer confirms (16.1) | Last known value, labelled; then "unknown" | FlightStats (Cirium), OAG (trials only) |
+| Flight status (ADR 036, accepted) | aviationstack Free, through the backend | PERSONAL, on the owner's reading of "Personal use" (16.1) | Last known value, labelled; then "unknown" | FlightStats (Cirium), OAG (trials only) |
 | Push notifications (ADR 037, proposed) | FCM HTTP v1 from the backend | ANY (no-cost; 16.3) | None: status still shows on read; the check-in reminder is local | Expo push service |
 
 ---
@@ -848,8 +848,8 @@ Supabase Free.
 **Small personal production (PERSONAL):** OpenFreeMap public instance; Photon public instance;
 Frankfurter public API; Geoapify Free; LocationIQ Free; MET Norway; Open-Meteo Free
 (non-commercial only); Transitous (open-source and non-commercial only); Cloudflare R2 and
-Backblaze B2 free allowances; MapTiler Free; aviationstack Free (16.1), **only if** apilayer confirms in
-writing that the Free plan may be used this way.
+Backblaze B2 free allowances; MapTiler Free; aviationstack Free (16.1), as personal use for the owner and their partner (owner's
+reading, ADR 036 decision 19).
 
 **Must be replaced, self-hosted or paid before a public commercial release (REPLACE):**
 OpenFreeMap public instance (allowed, but no availability commitment); Photon public instance;
@@ -872,7 +872,7 @@ mledoze/countries; ECB reference rates. ODbL share-alike and attribution obligat
 | Geoapify commercial-use wording | Pricing FAQ and terms disagree | Before commercial use |
 | Cloudflare R2 payment-method requirement | Photo phase | Photo phase |
 | MapLibre React Native offline packs | Offline maps, if ever wanted | Post-MVP |
-| aviationstack: whether the Free plan may be used beyond evaluation (SaaS agreement section 16) | ADR 036 cannot be accepted without it | Before the key goes into Render (owner, in writing) |
+| aviationstack: whether the Free plan may be used beyond evaluation (SaaS agreement section 16) | The owner chose on 2026-12-09 to treat Detour as personal use without asking apilayer (ADR 036 decision 19) | Before Detour serves anyone beyond the owner and their partner |
 | aviationstack: time basis of `scheduled`/`estimated`/`actual`, how far ahead `/v1/flights` reaches, billing-month start, key reset | Not documented; decides what the app may show and when the first check runs | First real responses (plan step 8) |
 | Firebase Data Processing and Security Terms | Named by Firebase's terms page for FCM; not read | Before ADR 037 is accepted |
 
@@ -896,7 +896,7 @@ the list of pages read, are in ADR 036 and ADR 037.
 - **Risks:** the free plan's permitted use; a tiny quota (ADR 036 caps it at 100 in any 31 days, about 15 flights); the time basis of the timestamps is undocumented; accuracy disclaimed ("not responsible for the availability of, content of, or accuracy of Licensed Data").
 - **Exceeded:** on paid plans "overage fees will apply"; the API also documents `429 usage_limit_reached`. Free-plan behaviour at 100 is not stated.
 - **Fallback:** last known value, labelled; then "unknown". Exit: Basic plan, or AeroDataBox under a new ADR.
-- **MVP:** not MVP; an owner-requested feature (ADRs 035 to 037, proposed). Tier **PERSONAL** if apilayer confirms the Free plan's use in writing, otherwise **REPLACE** (Basic is paid).
+- **MVP:** not MVP; an owner-requested feature (ADRs 035 to 037, accepted 2026-12-09). Tier **PERSONAL** on the owner's reading of "Personal use" (ADR 036 decision 19); **REPLACE** before any wider use (Basic is paid).
 - Sources: <https://aviationstack.com/pricing>, <https://aviationstack.com/faq>, <https://docs.apilayer.com/aviationstack/docs/api-documentation>, <https://docs.apilayer.com/aviationstack/docs/getting-started>, the OpenAPI definition 1.0.1 (URL in ADR 036), <https://www.ideracorp.com/legal/APILayer>
 
 ### 16.2 Expo push service — ✅ Verified (Expo documentation)

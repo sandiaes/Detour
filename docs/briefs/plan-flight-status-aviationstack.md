@@ -14,7 +14,8 @@ listed in ADR 036. The ADRs supersede section 2 of this plan where they differ (
 
 **Owner's answers, 2026-12-09:** check-in reminder on by default at 48 h; typed airport codes with
 Lisbon Humberto Delgado (`LIS`) as the default airport; everything else as recommended. ADR 035 is
-accepted; ADR 036 waits for apilayer's written answer on the Free plan, and ADR 037 goes with it.
+accepted. The owner then chose to treat Detour as personal use of the Free plan without writing to
+apilayer, so ADRs 036 and 037 are accepted too.
 Step 1 is not to be started until the owner says so.
 
 **What the owner asked for:** the basic flight features other trip apps have: flight status, gate

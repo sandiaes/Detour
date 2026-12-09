@@ -3,7 +3,7 @@
 - **Status:** **Proposed** on 2026-12-09 (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
   step 0). Nothing is built. The owner answered the questions on 2026-12-09 as recommended (see
-  "Owner decisions"). **Accepted together with ADR 036**, because alerts need its status.
+  "Owner decisions"). **Accepted** on 2026-12-09, with ADR 036.
 - **Date:** 2026-12-09
 - **Verification:** ✅ Expo's push pages and Firebase's pages on FCM were read on 2026-12-09.
   `firebase.google.com` was first refused by this environment's network; the owner allowed it the
