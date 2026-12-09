@@ -31,8 +31,8 @@ Re-check every figure in step 0 before it goes into an ADR. Do not copy numbers 
 | `aviationstack.com/terms` redirects to Idera's **website** terms of use (<https://www.ideracorp.com/Legal/Terms-of-Use>), which cover the site, not the API data | read 2026-12-09 | The **API** terms (caching, storage, display, attribution, meaning of "non-commercial") are **not read**: step 0 |
 | Endpoint `GET /v1/flights` with `flight_iata`, `flight_status`, `flight_date`. The response has a departure and an arrival block with airport, terminal, gate, scheduled, estimated and actual times, delay and time zone. `flight_date` and `/flightsFuture` appear to be paid features | apilayer blog and third-party reviews found by search | **Unverified**: step 0 |
 | Older tutorials say the Free plan is HTTP only; the official pricing page now lists HTTPS on Free | pricing page above | The tutorials are out of date |
-| Supabase Cron (`pg_cron`) runs SQL or makes HTTP requests (with `pg_net`), from every second to once a year | <https://supabase.com/docs/guides/cron> | Read; whether it is on the **Free** plan is **unverified** |
-| Render's free web service sleeps after 15 idle minutes and takes about a minute to wake | `docs/deployment.md` (<https://render.com/docs/free>) | Recorded earlier |
+| The API is kept awake: an UptimeRobot monitor calls `/v1/health/ready` every 5 minutes, so Render does not spin it down; it uses 744 of the 750 free instance hours, so there is no room for a second Render service | `docs/deployment.md`, `docs/known-limitations.md` | Already in place (owner) |
+| Render free services "restart at any time" and have an ephemeral filesystem | `docs/deployment.md` (<https://render.com/docs/free>) | Recorded earlier |
 | Expo: Android push needs Firebase Cloud Messaging (FCM) credentials; `expo-notifications` works with any push service, and a server may send to FCM directly | <https://docs.expo.dev/push-notifications/faq/>, <https://docs.expo.dev/push-notifications/sending-notifications-custom/> | From search results; read the pages in step 0 |
 
 ### What the facts mean for the design
@@ -58,6 +58,11 @@ Re-check every figure in step 0 before it goes into an ADR. Do not copy numbers 
    check-in time is the user's choice, never a guessed airline rule.
 6. **No LLM** (rule 1). Notification texts are fixed templates with reason codes. No reading of
    booking emails.
+7. **No scheduler outside the API.** The server is always awake (UptimeRobot), so polling runs as a
+   background task inside the API process, like the photo resolver (`images/background.py`): no
+   Supabase Cron, no `pg_net`, no internal endpoint, no cron secret, no second Render service (the
+   free hours are already used). Every due check is stored in the database, so a Render restart only
+   delays the next poll.
 
 ---
 
@@ -97,7 +102,7 @@ Summary:
 | 2 | Check-in reminder as a local notification (no provider, no push) | Claude Sonnet | High |
 | 3 | aviationstack adapter, cache and budget (backend, no endpoint) | Claude Sonnet | High |
 | 4 | Flight status shown in the app on read (pull, no push) | Claude Sonnet | High |
-| 5 | Scheduler and change detection (Supabase Cron to the API) | Claude Opus | High |
+| 5 | Background poller inside the API and change detection | Claude Opus | High |
 | 6 | Push notifications through FCM | Claude Sonnet | High |
 | 7 | Security and privacy review of steps 3 to 6 | Claude Opus | High |
 | 8 | Documents, end-to-end flow, owner's check on a phone | Claude Sonnet | Medium |
@@ -121,7 +126,6 @@ the key removed; answer the open questions.
      `flight_status` values, rate limit, which parameters the Free plan allows, how far ahead
      real-time flights reach, the billing month, attribution and display rules, caching and
      storage rules, and what "non-commercial" means;
-   - Supabase Cron and `pg_net` on the Free plan;
    - Expo push with FCM sent from our own server;
    - FCM's price and limits (Firebase pages).
 
@@ -139,15 +143,15 @@ the key removed; answer the open questions.
      "unknown"), the User-Agent, the timeout, the cache, the key handling, attribution, and the exit
      plan (Basic plan, or switching to AeroDataBox behind the same adapter interface). Update
      `docs/api-evaluation.md` with the verified summary.
-   - **ADR 037, alerts:** Supabase Cron calling the API (an amendment to ADR 005), FCM as a new
-     provider, push tokens, who receives which alert, quiet hours if any, and the notification
-     templates.
+   - **ADR 037, alerts:** the background poller inside the API (it relies on the UptimeRobot
+     monitor of `docs/deployment.md`; no new hosting), FCM as a new provider, push tokens, who
+     receives which alert, quiet hours if any, and the notification templates.
 4. Questions for the owner, at the top of the ADRs:
    - Who gets alerts on a shared trip: every member, or only the people marked as on the flight?
    - The default check-in reminder: 24 h before, or none until the user sets one?
    - Which alerts: gate assigned, gate changed, delay of 15 min or more, cancelled, diverted,
      departed, landed?
-   - Can the cron secret and the FCM key go into Render and Supabase Vault?
+   - Can the aviationstack key and the FCM service-account key go into Render's settings?
 5. Stop. Show the ADRs to the owner. Build nothing.
 
 ---
@@ -267,14 +271,17 @@ budget-exhausted and provider-down states are shown.
 
 ---
 
-### Step 5: scheduler and change detection
+### Step 5: background poller inside the API and change detection
 
 **Recommended model:** Claude Opus  
 **Effort:** High
 
-- **Internal endpoint.** `POST /v1/internal/flights/poll`, protected by a secret header
-  (`DETOUR_CRON_SECRET`, compared in constant time) and not in the public OpenAPI file if possible.
-  It:
+- **Poller.** `src/detour_api/flights/background.py`, built like `images/background.py`:
+  - started in the API's `lifespan` (`main.py`) as one asyncio task that wakes every 60 seconds;
+  - single-flight through a Postgres advisory lock taken without waiting, so two processes never
+    poll at once;
+  - stopped cleanly on shutdown.
+- **Each run:**
   - picks flights whose `next_check_at` has passed;
   - polls each once, within the budget;
   - compares with the last snapshot;
@@ -282,18 +289,19 @@ budget-exhausted and provider-down states are shown.
     more, cancelled, diverted, departed, landed;
   - sets the next check from section 2.
 
-  It is idempotent: a second run in the same minute does nothing.
-- **Scheduling.** Supabase Cron every 10 minutes runs SQL that calls the endpoint with `pg_net`
-  **only when** a row is due. Render then wakes only when there is work. `pg_net` does not wait, so
-  a cold start of about a minute is fine. The endpoint answers quickly and finishes the work in the
-  request.
-- **Setup.** The cron job and the secret (Supabase Vault) are a documented manual step in
-  `docs/deployment.md`, or a migration that does nothing where `pg_cron` is missing (local Docker
-  and CI Postgres). ADR 037 decides.
-- **Fallback.** If the cron does not run, step 4 still works on read.
+  It is idempotent: a run that finds nothing due does nothing and makes no call.
+- **Restarts and pauses.** Render can restart the service at any time, and the server sleeps if the
+  UptimeRobot monitor stops. All state is in the database, so the poller picks up where it was.
+  When several checks of one flight are overdue, it makes **one** call, not one per missed check,
+  and does not send an alert for a moment already past (a departure gate after take-off, for
+  example).
+- **Fallback.** If the poller is not running, step 4 still works on read.
+- **No new hosting.** No Supabase Cron, no `pg_net`, no internal endpoint or secret, and no second
+  Render service. The poller uses the hours the API already runs.
 
-**Done when:** tests cover the due-flight query, the scheduling table, idempotency, change
-detection on recorded snapshots, and the budget stop.
+**Done when:** tests cover the due-flight query, the scheduling table, the lock (a second run
+returns at once), catching up after a pause with one call, change detection on recorded snapshots,
+and the budget stop.
 
 ---
 
@@ -352,7 +360,7 @@ Fix what is found, with tests.
 **Effort:** Medium
 
 - Update `CLAUDE.md` (current state), `docs/data-model.md`, `docs/architecture.md`,
-  `docs/privacy.md`, `docs/security.md`, `docs/deployment.md` (new secrets, Supabase Cron),
+  `docs/privacy.md`, `docs/security.md`, `docs/deployment.md` (new secrets; the poller relies on the UptimeRobot monitor),
   `docs/android-release.md` (the Firebase file), `docs/known-limitations.md` (100 requests a month,
   gate coverage, no lookup ahead of time, no push without Google Play services) and
   `docs/test-plan-phase-9.md` (journeys for the owner).
@@ -373,5 +381,6 @@ Fix what is found, with tests.
   provider (AeroDataBox) can replace it under a new ADR.
 - **Push depends on Google.** It needs FCM and Google Play services. The local check-in reminder
   does not.
-- **The free server sleeps.** Alerts can arrive about a minute later than the change. The polling
-  table already accepts that.
+- **Alerts depend on the server staying awake.** The UptimeRobot monitor keeps Render awake. If the
+  monitor stops or Render restarts, polling pauses until the API runs again. Status on read (step 4)
+  and the local check-in reminder (step 2) are not affected.
