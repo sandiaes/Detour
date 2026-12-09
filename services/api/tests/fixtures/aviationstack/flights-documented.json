@@ -1,0 +1,67 @@
+{
+  "_note": "Copied unchanged from the example of components.schemas.Flights in the aviationstack OpenAPI definition 1.0.1 (read 2026-12-09, https://docs.apilayer.com/services/api/published-definition?productId=46bcc147-0d0c-48f4-9804-a2ab9c60c5f0&tocId=ec111ddf-d017-46ca-b5f4-a35cddc85b61&flattened=false&format=json&filename=API+Endpoints). Not a live recording: no call was made to aviationstack. The figures are the documentation's own (a 2019 flight) and are not consistent with each other (departure and arrival both scheduled 04:20+00:00).",
+  "pagination": {
+    "limit": 100,
+    "offset": 0,
+    "count": 1,
+    "total": 1669022
+  },
+  "data": [
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "active",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    }
+  ]
+}

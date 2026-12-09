@@ -4,6 +4,14 @@
 approved. Detour has no flights, no notifications and no flight-data provider today. Each step below
 needs the owner's approval, and steps 1 to 6 need the ADRs of step 0 first (CLAUDE.md rules 3 and 4).
 
+**Step 0 done on 2026-12-09:** ADRs [035](../decisions/035-flights-and-check-in-reminders.md),
+[036](../decisions/036-aviationstack-flight-status.md) and [037](../decisions/037-flight-alerts.md)
+are written (Proposed), `docs/api-evaluation.md` section 16 holds the verified summary, and
+`services/api/tests/fixtures/aviationstack/` holds the documentation's examples. The owner skipped
+the hand-made calls, so **no real response was recorded**: what only real responses can settle is
+listed in ADR 036. The ADRs supersede section 2 of this plan where they differ (six checks, a rolling
+31-day cap).
+
 **What the owner asked for:** the basic flight features other trip apps have: flight status, gate
 changes, delays, cancellations and a check-in reminder. The comparison with TripIt, Lambus and the
 others, and the choice of aviationstack over FlightStats (Cirium), AeroDataBox and FlightAware, were
