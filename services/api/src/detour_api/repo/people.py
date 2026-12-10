@@ -93,6 +93,7 @@ class DeviceRow:
     added_at: datetime
     joined_at: datetime | None
     last_seen_at: datetime
+    push_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -122,7 +123,9 @@ def get_person(conn: Connection, person_id: uuid.UUID) -> PersonRow:
     devices = conn.execute(
         text(
             """
-            SELECT id, created_at, joined_at, last_seen_at FROM app.installation
+            SELECT id, created_at, joined_at, last_seen_at,
+                   EXISTS (SELECT 1 FROM app.device_push_token k WHERE k.device_id = i.id) AS push
+            FROM app.installation i
             WHERE person_id = :p AND revoked_at IS NULL
             ORDER BY coalesce(joined_at, created_at), id
             """
@@ -136,7 +139,11 @@ def get_person(conn: Connection, person_id: uuid.UUID) -> PersonRow:
         recovery_created_at=person.recovery_created_at,
         devices=[
             DeviceRow(
-                id=d.id, added_at=d.created_at, joined_at=d.joined_at, last_seen_at=d.last_seen_at
+                id=d.id,
+                added_at=d.created_at,
+                joined_at=d.joined_at,
+                last_seen_at=d.last_seen_at,
+                push_enabled=d.push,
             )
             for d in devices
         ],
@@ -394,6 +401,16 @@ def join(conn: Connection, secret: bytes, device_id: uuid.UUID, raw_code: str) -
         conn.execute(text("DELETE FROM app.person WHERE id = :c"), {"c": current})
 
     if recovered:
+        # A phone signed out gets no more alerts: its push token goes with it (ADR 037).
+        conn.execute(
+            text(
+                """
+                DELETE FROM app.device_push_token WHERE device_id IN
+                    (SELECT id FROM app.installation WHERE person_id = :t AND id <> :d)
+                """
+            ),
+            {"t": target, "d": device_id},
+        )
         conn.execute(
             text(
                 """
@@ -433,3 +450,29 @@ def remove_device(
     ).scalar_one_or_none()
     if removed is None:
         raise ApiError(404, "not_found", "no such phone among yours")
+    # A phone signed out gets no more alerts: its push token goes with it (ADR 037, decision 10).
+    conn.execute(text("DELETE FROM app.device_push_token WHERE device_id = :t"), {"t": target})
+
+
+def put_push_token(conn: Connection, device_id: uuid.UUID, token: str, platform: str) -> None:
+    """Keep this phone's push token. A token belongs to one phone: if another phone had the same
+    one (an app restored on a new phone, say), that row goes, so an alert is never sent twice."""
+    conn.execute(
+        text("DELETE FROM app.device_push_token WHERE token = :t AND device_id <> :d"),
+        {"t": token, "d": device_id},
+    )
+    conn.execute(
+        text(
+            """
+            INSERT INTO app.device_push_token (device_id, token, platform)
+            VALUES (:d, :t, :p)
+            ON CONFLICT (device_id) DO UPDATE
+                SET token = EXCLUDED.token, platform = EXCLUDED.platform, updated_at = now()
+            """
+        ),
+        {"d": device_id, "t": token, "p": platform},
+    )
+
+
+def delete_push_token(conn: Connection, device_id: uuid.UUID) -> None:
+    conn.execute(text("DELETE FROM app.device_push_token WHERE device_id = :d"), {"d": device_id})

@@ -4,12 +4,20 @@ import { openDatabaseAsync } from "expo-sqlite";
 
 import { DATABASE_NAME } from "../cache/store";
 import { CHECKIN_CHANNEL_ID, CHECKIN_CHANNEL_NAME, type CheckinReminder } from "../domain/checkins";
+import {
+  ALERT_CHANNEL_ID,
+  ALERT_CHANNEL_NAME,
+  classifyTokenError,
+  readAlertData,
+} from "../domain/pushAlerts";
 import type { CheckinTap, Notifier, PermissionState } from "./notifier";
+import type { Pusher } from "./push";
 import { createSqliteReminderStore } from "./store";
 
-// The phone's notifications through expo-notifications (ADR 035 decisions 7 to 12). Only local
-// notifications are used: nothing is registered with a push service and no token is read, so
-// nothing about a reminder leaves the phone.
+// The phone's notifications through expo-notifications (ADR 035 decisions 7 to 12). The check-in
+// reminders are local notifications: nothing about a reminder leaves the phone. Flight alerts
+// (ADR 037) arrive as push messages from the server through FCM; the phone is registered with
+// Firebase only after the user turns "Flight alerts on this phone" on (`createDevicePusher`).
 
 const KIND = "checkin";
 
@@ -28,23 +36,35 @@ const asReminder = (data: unknown): CheckinReminder | null => {
   return d as CheckinReminder;
 };
 
+/** The data a push message carried: Android hands it over in the content, and for a message the
+ * system showed itself, in the remote message. */
+function alertData(request: Notifications.NotificationRequest): unknown {
+  const trigger = request.trigger as { remoteMessage?: { data?: unknown } } | null;
+  const remote =
+    trigger && typeof trigger === "object" ? (trigger.remoteMessage?.data ?? null) : null;
+  return { ...(remote as object | null), ...(request.content.data as object | null) };
+}
+
 function asTap(response: Notifications.NotificationResponse | null): CheckinTap | null {
   if (!response) return null;
-  const reminder = asReminder(response.notification.request.content.data);
-  if (!reminder) return null;
-  return {
-    id: `${response.notification.request.identifier}@${response.notification.date}`,
-    tripId: reminder.tripId,
-    day: reminder.day,
-    itemId: reminder.itemId,
-  };
+  const request = response.notification.request;
+  const id = `${request.identifier}@${response.notification.date}`;
+  const reminder = asReminder(request.content.data);
+  if (reminder) {
+    return { id, tripId: reminder.tripId, day: reminder.day, itemId: reminder.itemId };
+  }
+  // A tap on a flight alert opens the trip on that day, like a check-in reminder (ADR 037).
+  const alert = readAlertData(alertData(request));
+  return alert ? { id, tripId: alert.tripId, day: alert.day, itemId: alert.itemId } : null;
 }
 
 export function createDeviceNotifier(): Notifier {
-  // A reminder is shown even while the app is open, with the sound of the channel.
+  // A reminder or a flight alert is shown even while the app is open, with the sound of its channel.
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => ({
-      shouldShowBanner: asReminder(notification.request.content.data) !== null,
+      shouldShowBanner:
+        asReminder(notification.request.content.data) !== null ||
+        readAlertData(alertData(notification.request)) !== null,
       shouldShowList: true,
       shouldPlaySound: true,
       shouldSetBadge: false,
@@ -115,9 +135,40 @@ export function createDeviceNotifier(): Notifier {
   };
 }
 
+/** The phone's push registration for flight alerts (ADR 037): the raw FCM token. */
+export function createDevicePusher(): Pusher {
+  return {
+    async ensureChannel() {
+      await Notifications.setNotificationChannelAsync(ALERT_CHANNEL_ID, {
+        name: ALERT_CHANNEL_NAME,
+        // The alerts are time-sensitive: they sound and show at once.
+        importance: AndroidImportance.HIGH,
+      });
+    },
+    async getToken() {
+      try {
+        const token = await Notifications.getDevicePushTokenAsync();
+        const value = typeof token.data === "string" ? token.data : "";
+        if (!value) return { ok: false, reason: "failed" };
+        return { ok: true, token: value };
+      } catch (e) {
+        // The error's text is never kept or shown: only what kind of failure it was.
+        return { ok: false, reason: classifyTokenError(e) };
+      }
+    },
+    onTokenChange(listener) {
+      const sub = Notifications.addPushTokenListener((token) => {
+        if (typeof token.data === "string" && token.data) listener(token.data);
+      });
+      return () => sub.remove();
+    },
+  };
+}
+
 /** The app's notifier and the reminder settings kept on this phone (in the same SQLite file as the
  * cache and the documents). */
 export const deviceNotifier = createDeviceNotifier();
+export const devicePusher = createDevicePusher();
 export const deviceReminderStore = createSqliteReminderStore(() =>
   openDatabaseAsync(DATABASE_NAME),
 );

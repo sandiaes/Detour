@@ -24,7 +24,7 @@ language model) are in the [product brief](product-brief.md), section 8.
 
 | Not built | Status |
 |---|---|
-| **Automatic flight alerts** (gate changes, delays, cancellations pushed to the phone) | Decided (ADRs 036 and 037). The poller and change detection are built (step 5, tests only) and record the alerts; push to the phone (step 6) is not built |
+| **Automatic flight alerts** (gate changes, delays, cancellations pushed to the phone) | Built, tests only (ADRs 036 and 037, steps 5 and 6): needs the owner's Firebase project, the `DETOUR_GOOGLE_SERVICES_JSON` secret and the FCM key on Render before anything reaches a phone; migration `0032` has not run in production; nothing was checked on a device. See the limits below |
 | **Public transport routing** | Not built: legs are entered by hand (ADR 032). Phase 10 (Transitous or nothing) is not started |
 | Suggested transit time for a leg | Not built; manual legs only (ADR 032) |
 | **Weather** | After the MVP; needs an ADR (D6) |
@@ -73,3 +73,21 @@ language model) are in the [product brief](product-brief.md), section 8.
 | Supabase Free: may pause after low activity over 7 days | "The database is paused…": unpause it in the Supabase dashboard; the UptimeRobot monitor and the daily backup keep it active |
 | GitHub Actions: free in the public repository, but a schedule is switched off after 60 days without a commit | Re-enable "Back up app data" on its Actions page after a quiet two months |
 | Signed with the public debug key until the owner adds a key | [`android-release.md`](android-release.md), section 5 |
+
+## Flight alerts (ADR 037, step 6)
+
+- **Alerts need Google Play services and the API awake.** The poller runs only while the API is
+  awake (UptimeRobot, `deployment.md`); a gate change seen late is sent late, and one seen more than a
+  day later is not sent (a cancellation is still sent until 12 hours after the departure).
+- **A phone without Google Play services gets none.** The app cannot tell before the user turns the
+  switch on (asking registers the phone with Firebase); the first try says so and the row stays off.
+  The status still shows in the trip.
+- **At most once, not exactly once.** An alert is claimed before it is sent; if the server stops
+  between the claim and Google's answer, that one alert is lost rather than sent twice. A temporary
+  failure is tried again up to three times.
+- **A tap on an alert shown while the app is closed has not been checked on a phone.**
+- **Whoever is on the flight is chosen by hand** ("Who's on this flight", shared trips only); an
+  unchanged flight is for everyone on the trip. A person who is not on the trip gets nothing.
+- **No quiet hours**, as the owner chose: a gate change at 03:00 sounds at 03:00. Android's own
+  settings for the "Flight alerts" channel can silence it.
+- **iPhone** needs its own decision (APNs through FCM, an Apple developer account): not built.

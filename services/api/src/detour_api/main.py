@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 from detour_api import __version__
 from detour_api.abuse import RequestLimiter, retry_after_header
 from detour_api.adapters.aviationstack import AviationstackClient
+from detour_api.adapters.fcm import FcmClient, PushSender
 from detour_api.adapters.github import GitHubDispatcher
 from detour_api.adapters.photon import PhotonClient
 from detour_api.adapters.valhalla import ValhallaClient
@@ -60,6 +61,8 @@ def create_app(
     routing_transport: httpx.BaseTransport | None = None,
     github_transport: httpx.BaseTransport | None = None,
     aviationstack_transport: httpx.BaseTransport | None = None,
+    fcm_transport: httpx.BaseTransport | None = None,
+    push_sender: PushSender | None = None,
     clock: Callable[[], datetime] | None = None,
     image_store: ImageStore | None = None,
     file_store: ImageStore | None = None,
@@ -84,6 +87,7 @@ def create_app(
         app.state.aviationstack = AviationstackClient(
             settings, app.state.engine, aviationstack_transport, utcnow=now
         )
+        app.state.push = push_sender or FcmClient(settings, app.state.engine, fcm_transport)
         app.state.travel_time = TravelTimeService(
             settings,
             app.state.engine,
@@ -105,7 +109,11 @@ def create_app(
         poller: FlightPoller | None = None
         if wanted and app.state.engine is not None and app.state.aviationstack.enabled:
             poller = FlightPoller(
-                app.state.engine, app.state.aviationstack, now, interval=flight_poller_interval
+                app.state.engine,
+                app.state.aviationstack,
+                now,
+                interval=flight_poller_interval,
+                sender=app.state.push,
             )
             poller.start()
         app.state.flight_poller = poller
@@ -136,6 +144,7 @@ def create_app(
     app.state.aviationstack = AviationstackClient(
         settings, None, aviationstack_transport, utcnow=now
     )
+    app.state.push = push_sender or FcmClient(settings, None, fcm_transport)
     app.state.clock = now
     app.state.flight_poller = None
     app.state.travel_time = TravelTimeService(settings, None, ValhallaClient(settings, None))

@@ -10,12 +10,14 @@ const THIS = {
   added_at: "2026-11-12T10:00:00Z",
   last_seen_at: "2026-11-16T10:00:00Z",
   this_device: true,
+  push_enabled: false,
 };
 const OTHER = {
   id: "99999999-2222-3333-4444-555555555555",
   added_at: "2026-11-16T09:00:00Z",
   last_seen_at: "2026-11-16T10:00:00Z",
   this_device: false,
+  push_enabled: false,
 };
 
 function me(over: Record<string, unknown> = {}) {

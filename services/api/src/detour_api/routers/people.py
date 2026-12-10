@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request, Response, status
 from sqlalchemy import Connection
 
 from detour_api.deps import Session, SessionDep, SettingsDep, forget_devices
+from detour_api.errors import ApiError
 from detour_api.models.common import ErrorBody
 from detour_api.models.people import (
     DeviceInfo,
@@ -18,6 +19,7 @@ from detour_api.models.people import (
     LinkedPerson,
     PersonInfo,
     PersonUpdate,
+    PushTokenPut,
     RecoveryCode,
 )
 from detour_api.repo import people
@@ -46,6 +48,7 @@ def _person(session: Session, conn: Connection) -> PersonInfo:
                 added_at=d.joined_at or d.added_at,
                 last_seen_at=d.last_seen_at,
                 this_device=d.id == session.device_id,
+                push_enabled=d.push_enabled,
             )
             for d in row.devices
         ],
@@ -104,6 +107,41 @@ def remove_device(device_id: uuid.UUID, session: SessionDep, request: Request) -
     with session.tx() as conn:
         people.remove_device(conn, session.person_id, session.device_id, device_id)
     forget_devices(request.app.state.engine)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _own_device(session: Session, device_id: uuid.UUID) -> None:
+    if device_id != session.device_id:
+        raise ApiError(403, "own_device_only", "a phone sets its own flight alerts only")
+
+
+@router.put(
+    "/me/devices/{device_id}/push-token",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Save this phone's push token: it receives flight alerts from now on (ADR 037). Only "
+    "the phone itself can set it (403 own_device_only). Sent again when the token changes.",
+    responses={**ERRORS, 403: {"model": ErrorBody}},
+)
+def put_push_token(device_id: uuid.UUID, body: PushTokenPut, session: SessionDep) -> Response:
+    _own_device(session, device_id)
+    with session.tx() as conn:
+        people.put_push_token(conn, device_id, body.token.get_secret_value(), body.platform)
+    log.info("push_token_saved")  # nothing of the token, the phone or the person
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/me/devices/{device_id}/push-token",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Forget this phone's push token: flight alerts stop. Nothing is wrong if there is "
+    "none. Only the phone itself (403 own_device_only).",
+    responses={**ERRORS, 403: {"model": ErrorBody}},
+)
+def delete_push_token(device_id: uuid.UUID, session: SessionDep) -> Response:
+    _own_device(session, device_id)
+    with session.tx() as conn:
+        people.delete_push_token(conn, device_id)
+    log.info("push_token_deleted")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

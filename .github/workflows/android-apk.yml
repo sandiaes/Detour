@@ -8,6 +8,10 @@
 # DETOUR_KEYSTORE_BASE64, DETOUR_KEYSTORE_PASSWORD, DETOUR_KEY_ALIAS and DETOUR_KEY_PASSWORD are
 # set, the APK is signed with that key (plugins/withReleaseSigning.js); otherwise with the public
 # React Native debug key, as before. The keystore is written to the runner's temporary folder only.
+# Flight alerts (ADR 037): when the repository secret DETOUR_GOOGLE_SERVICES_JSON (the Firebase
+# project's google-services.json for the Android app) is set, it is written to the runner's temporary
+# folder, built into the APK and deleted after the build; it is never printed, committed or uploaded.
+# Without it the APK is built as before and the app says alerts are not set up in this build.
 # The native Android project is generated here by `expo prebuild`; none is committed or edited.
 #
 # Run by hand: Actions tab -> "Android APK" -> Run workflow. Costs about 14 runner minutes.
@@ -73,6 +77,23 @@ jobs:
             echo "DETOUR_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
           echo "Signing with the project's own key."
+      - name: Firebase file (flight alerts)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.DETOUR_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::No DETOUR_GOOGLE_SERVICES_JSON secret: this APK cannot receive flight alerts (docs/deployment.md)."
+            exit 0
+          fi
+          file="$RUNNER_TEMP/google-services.json"
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$file"
+          if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$file" 2>/dev/null; then
+            echo "::error::DETOUR_GOOGLE_SERVICES_JSON is not valid JSON. Paste the whole google-services.json file."
+            rm -f "$file"
+            exit 1
+          fi
+          echo "DETOUR_GOOGLE_SERVICES_FILE=$file" >> "$GITHUB_ENV"
+          echo "Building with the Firebase file for flight alerts."
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Type check
@@ -83,6 +104,9 @@ jobs:
       - name: Build release APK (JavaScript bundled, arm64-v8a only)
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+      - name: Delete the Firebase file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/google-services.json" apps/mobile/android/app/google-services.json
       - name: Inspect APK
         run: |
           mkdir -p out

@@ -66,6 +66,8 @@ GEO_TABLES = [
 ]
 APP_TABLES = [
     "change_set",
+    "device_push_token",
+    "flight_alert_delivery",
     "flight_event",
     "flight_status",
     "installation",

@@ -16,3 +16,6 @@ android/
 ios/
 *.apk
 dist/
+
+# The Firebase client file for flight alerts is written into a build from a secret (ADR 037)
+google-services.json

@@ -6,12 +6,12 @@ provider. The second makes at most one call, for one flight, under an advisory l
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from sqlalchemy import Engine
 
 from detour_api.deps import SessionDep, SettingsDep
 from detour_api.errors import ApiError
-from detour_api.flights import service
+from detour_api.flights import alerts, service
 from detour_api.models.flights import FlightStatusErrorBody, FlightStatusView
 from detour_api.routers.responses import ERRORS, Responses
 
@@ -64,16 +64,24 @@ def refresh_flight_status(
     session: SessionDep,
     settings: SettingsDep,
     request: Request,
+    background: BackgroundTasks,
     trip_id: uuid.UUID,
     item_id: uuid.UUID,
 ) -> FlightStatusView:
     with session.tx() as conn:
         leg = service.load_leg(conn, session.person_id, trip_id, item_id)
+    engine = _engine(request)
     # The transaction of the read is over: nothing is held while the provider is asked.
-    return service.refresh_status(
-        _engine(request),
+    view = service.refresh_status(
+        engine,
         settings,
         request.app.state.aviationstack,
         leg,
         request.app.state.clock,
     )
+    # A change this refresh saw is an alert for the people on the flight (ADR 037): sent after the
+    # answer, so the phone waits for nothing. The poller's sweep would send it within a minute too.
+    background.add_task(
+        alerts.deliver_safely, engine, request.app.state.push, request.app.state.clock
+    )
+    return view

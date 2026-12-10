@@ -20,6 +20,9 @@ dependencies = [
   "structlog==26.1.0",
   "httpx==0.28.1",
   "pillow==12.3.0",
+  # Signs the OAuth request for FCM with the service-account key (RS256), ADR 037 decision 8.
+  # Only its RSA signing is used; no Google client library (and none of its own dependencies).
+  "cryptography==51.0.1",
   # Pulled in by FastAPI (>=1.44.0, no upper bound). 1.46.0 deprecated `opentelemetry._logs`,
   # which FastAPI's telemetry module imports, and pytest turns the warning into an error. Pinned
   # to the last release before it; lift the pin when FastAPI imports `opentelemetry.logs`.

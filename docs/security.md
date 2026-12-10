@@ -25,6 +25,17 @@ Checked in Phase 9: no key-shaped string in `apps/mobile/src` or `packages/share
 repository's `.env.example` holds placeholders only. Anything in an APK can be read by whoever has
 the file, so this must stay true: a provider that needs a key goes behind the backend (CLAUDE.md).
 
+**One exception since ADR 037 step 6:** a build made for flight alerts contains Firebase's client
+file (`google-services.json`: project id, app id and a Google **API key**). Firebase documents this
+key as an identifier for the project, not a secret; it cannot send messages. It is still not
+committed (the repository is public): the "Android APK" workflow writes it from the GitHub secret
+`DETOUR_GOOGLE_SERVICES_JSON` into the runner's temporary folder, builds with it and deletes it, and it
+is never printed or uploaded. **Owner check (not done by the build):** in Google Cloud's console,
+restrict that API key to the Android app (package name and the signing certificate's SHA-1) and to
+the APIs the app needs, so a copy lifted from the APK is of no use elsewhere. The **service-account
+key** that sends alerts is a real secret and lives on Render only (`DETOUR_FCM_SERVICE_ACCOUNT_JSON`),
+limited to sending FCM messages.
+
 ### 2.2 Unauthorised use of the public API
 
 The API is on the internet without accounts. Anyone who learns its address can register an
@@ -95,7 +106,11 @@ API logs are JSON lines with the method, **path without the query string**, stat
 headers, bodies or tokens. Secrets and connection strings are redacted from any log field and from
 exception text (`logging.py`, tested). HTTP client libraries (`httpx`, `httpcore`, and since Phase 9
 `httpx2`, `httpcore2`) are kept at WARNING because they log full URLs. The app has no `console.log`
-in production code. Workflows never echo the database URL; it is passed as an environment variable.
+in production code. Workflows never echo the database URL; it is passed as an environment variable. Since ADR 037 step 6
+the scrubber also removes PEM private keys, JWTs, Google access tokens (`ya29.`) and FCM registration
+tokens by their shape, and the keys `private_key` and `service_account`; the FCM adapter logs a
+status and a well-formed error code only, never a token, a URL or exception text (tested by sending
+a token, a key and a JWT through every failure path and searching the logs).
 
 ### 2.8 The APK signing key
 

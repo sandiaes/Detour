@@ -158,6 +158,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/me/devices/{device_id}/push-token": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Save this phone's push token: it receives flight alerts from now on (ADR 037). Only the phone itself can set it (403 own_device_only). Sent again when the token changes. */
+    put: operations["put_push_token"];
+    post?: never;
+    /** Forget this phone's push token: flight alerts stop. Nothing is wrong if there is none. Only the phone itself (403 own_device_only). */
+    delete: operations["delete_push_token"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/installations/join": {
     parameters: {
       query?: never;
@@ -1456,6 +1474,12 @@ export interface components {
       /** Config Version */
       config_version: string;
       map: components["schemas"]["MapConfig"];
+      /**
+       * Flight Alerts Available
+       * @description The server can send flight alerts (ADR 037): a push key is set. When false the app's switch says alerts are not set up on the server
+       * @default false
+       */
+      flight_alerts_available: boolean;
     };
     /**
      * CoverCandidate
@@ -1684,6 +1708,12 @@ export interface components {
       last_seen_at: string;
       /** This Device */
       this_device: boolean;
+      /**
+       * Push Enabled
+       * @description This phone has switched on flight alerts and the server holds its push token (ADR 037); the token itself is never returned
+       * @default false
+       */
+      push_enabled: boolean;
     };
     /** DiffBase */
     DiffBase: {
@@ -2236,6 +2266,11 @@ export interface components {
        * @description Read-only, ignored on write: the arrival's local date in the arrival zone
        */
       arrival_date?: string | null;
+      /**
+       * Travellers
+       * @description Who is on this flight (ADR 037, owner decision 1): person ids of the trip's members. Null means every member of the trip. Flight alerts go only to these people, and only while they are members; a trip file never carries it
+       */
+      travellers?: string[] | null;
     };
     /**
      * FlightStatus
@@ -3493,6 +3528,25 @@ export interface components {
        * @enum {string}
        */
       confidence: "routed" | "estimated";
+    };
+    /**
+     * PushTokenPut
+     * @description What a phone sends when "Flight alerts on this phone" is switched on (ADR 037, decision 10).
+     *     The value is a secret: it is never returned, logged or shown in an error.
+     */
+    PushTokenPut: {
+      /**
+       * Token
+       * Format: password
+       * @description The phone's FCM registration token (from getDevicePushTokenAsync)
+       */
+      token: string;
+      /**
+       * Platform
+       * @default android
+       * @constant
+       */
+      platform: "android";
     };
     /** ReadinessResponse */
     ReadinessResponse: {
@@ -4763,6 +4817,140 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  put_push_token: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        device_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PushTokenPut"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  delete_push_token: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        device_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { FlightAlertsRow } from "../components/FlightAlertsRow";
 import { ListRow, RowGroup, ScreenHeader } from "../components/ds";
 import { useNavigation } from "../nav/Navigator";
 import { colors, layout, spacing, type } from "../theme";
@@ -29,6 +30,7 @@ export function MoreScreen() {
             onPress={() => nav.push({ name: "importTrips" })}
           />
         </RowGroup>
+        <FlightAlertsRow />
         <RowGroup>
           <ListRow
             icon="trips"

@@ -450,7 +450,20 @@ What changed in a flight, as the poller or a refresh saw it: `kind` (`gate_assig
 gate, or the delay in minutes), `previous`, `terminal`, `observed_at` (the snapshot's
 `fetched_at`), `detected_at` and `alert` (false: recorded and never sent, because the moment had
 passed, or for departed and landed). Unique per flight, kind and snapshot; the foreign key to
-`app.flight_status` cascades, so events leave with their flight. Push (step 6) sends the alerts.
+`app.flight_status` cascades, so events leave with their flight. Step 6 sends the alerts.
+
+### 3.6c `app.device_push_token` and `app.flight_alert_delivery` (migration `0032`, ADR 037)
+`device_push_token`: `device_id` (primary key; fk `app.installation`, `ON DELETE CASCADE`), `token` (the
+raw FCM token, 16 to 4096 characters, unique), `platform` (`android`), `created_at`, `updated_at`. A
+row exists only while "Flight alerts on this phone" is on; it is deleted with the device, when the
+phone is removed or signed out, and when FCM answers that the token is invalid.
+`flight_alert_delivery`: `(event_id, device_id)` primary key (fk `flight_event` and `installation`, both
+cascade), `result` (`sending`, `sent`, `failed`, `unregistered`, `invalid`, `expired`), `attempts` (1 to
+10), `claimed_at`, `sent_at` (set exactly when `result = 'sent'`). The row is inserted before the send,
+which is what makes a send happen at most once.
+
+A flight's `travellers` (a list of person ids, or none = every member of the trip) is part of the
+`flight` value of the transport leg's jsonb (no migration); it is left out of trip files.
 
 ### 3.7 `app.change_set` and `app.itinerary_version` (Phase 7, ADR 018)
 
