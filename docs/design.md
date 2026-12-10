@@ -479,6 +479,12 @@ Lisbon, is filled in as From, or as To on the trip's last day), and **Time zone 
 your home airport, LIS"), "Choose another time zone" (a search of the list: "rome", "new york"),
 and "Not set". A zone is shown before it is saved. The leg is entered by **Arrives at** (local at
 the arrival airport) by default; the server works the length out, and the line says so.
+Below the length, a group **Check-in reminder** (ADR 035): the chip "Remind me to check in" (on by default) and,
+when on, **Hours before departure** (48; whole hours 1 to 72, "Problem: 1 to 72 whole hours" otherwise), then a quiet
+note: kept on this phone only, Android may deliver it a few minutes late, no airline rules or links. It says when there
+is nothing to remind for (no start time or departure zone) and when notifications are blocked. Saving asks for the
+notification permission first, in a sheet "Allow notifications?" ("Allow notifications" / "Save without a reminder"); after
+a refusal, or a reminder time that has already passed, a sheet "Check-in reminder" with **OK** says so before the form closes.
 
 ### Documents (screens 15, 16)
 

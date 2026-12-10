@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { type BackendState, BackendContext } from "../api/BackendProvider";
@@ -15,7 +15,11 @@ import {
   createFakeFiles,
 } from "./fakeFiles";
 import { type Route, NavigationProvider } from "../nav/Navigator";
+import type { Notifier } from "../notifications/notifier";
+import { RemindersProvider } from "../notifications/RemindersProvider";
+import { type ReminderStore, createMemoryReminderStore } from "../notifications/store";
 import { type FakeClient, createFakeClient } from "./fakeClient";
+import { createFakeNotifier } from "./fakeNotifier";
 
 export const MAP_CONFIG = {
   style_url: "https://tiles.example.org/styles/test",
@@ -51,6 +55,13 @@ type Props = {
   files?: FakeFiles;
   /** The trip file's reading, writing and sharing (ADR 028). */
   exchange?: FakeExchange;
+  /** The phone's notifications (ADR 035). Giving one turns the reminders' background reading on;
+   * without it the screens get a phone that allows notifications and nothing reads the plans. */
+  notifier?: Notifier;
+  /** Check-in reminder settings kept on the phone. */
+  reminders?: ReminderStore;
+  /** The clock of the reminders; a fake notifier's `now` for a test with a fake clock. */
+  now?: () => number;
 };
 
 /** Backend, saved-data cache and navigation around a screen, with a fake server. */
@@ -65,7 +76,13 @@ export function Harness({
   extras = createMemoryExtrasStore(),
   files = createFakeFiles(),
   exchange = createFakeExchange(),
+  notifier,
+  reminders,
+  now,
 }: Props) {
+  // Stable for the life of the harness, so a re-render never forgets what a screen saved.
+  const [defaultNotifier] = useState(() => createFakeNotifier());
+  const [defaultReminders] = useState(() => createMemoryReminderStore());
   const backend: BackendState = state ?? { phase: "ready", connection: makeConnection(client) };
   return (
     <SafeAreaProvider
@@ -77,7 +94,16 @@ export function Harness({
       <BackendContext.Provider value={{ state: backend, apiUrl: "https://api.example.org", retry }}>
         <DataProvider cache={cache}>
           <DocumentsProvider store={documents} extras={extras} files={files} exchange={exchange}>
-            <NavigationProvider initial={initial}>{children}</NavigationProvider>
+            <NavigationProvider initial={initial}>
+              <RemindersProvider
+                notifier={notifier ?? defaultNotifier}
+                store={reminders ?? defaultReminders}
+                autoSync={notifier !== undefined}
+                {...(now ? { now } : {})}
+              >
+                {children}
+              </RemindersProvider>
+            </NavigationProvider>
           </DocumentsProvider>
         </DataProvider>
       </BackendContext.Provider>

@@ -8,7 +8,7 @@ import type {
   Stay,
   Trip,
 } from "@detour/shared";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useBackend } from "../api/BackendProvider";
@@ -26,6 +26,7 @@ import {
   Notice,
   SegmentedControl,
   SelectField,
+  Sheet,
   TextField,
   TimeField,
 } from "../components/ds";
@@ -36,9 +37,11 @@ import {
   effectiveZone,
   useZoneNear,
 } from "../components/FlightFields";
+import { ReminderField } from "../components/ReminderField";
 import { keys } from "../data/actions";
 import { ifMatch } from "../data/changes";
 import { useData, useResource } from "../data/DataProvider";
+import { DEFAULT_REMINDER_HOURS, parseReminderHours } from "../domain/checkins";
 import { parseClock } from "../domain/clock";
 import { HOME_AIRPORT, flightProblems, proposeZone } from "../domain/flights";
 import { minutesOf } from "../domain/itinerary";
@@ -55,6 +58,7 @@ import {
   legPosition,
 } from "../domain/transport";
 import { type Route, useNavigation } from "../nav/Navigator";
+import { useReminders } from "../notifications/RemindersProvider";
 import { colors, layout, spacing, type, weight } from "../theme";
 import { formatMinutes } from "../util/format";
 
@@ -266,6 +270,31 @@ function LegForm({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  // The check-in reminder (ADR 035): this phone's choice for the flight, on at 48 h unless changed.
+  const reminders = useReminders();
+  const [remind, setRemind] = useState(true);
+  const [remindHours, setRemindHours] = useState(String(DEFAULT_REMINDER_HOURS));
+  // Asking for the notification permission, after saying why (decision 11).
+  const [asking, setAsking] = useState<{ then: "save" | "stay"; shift?: number } | null>(null);
+  // Said after saving, before leaving the form.
+  const [afterSave, setAfterSave] = useState<string | null>(null);
+  const legId = leg?.id;
+  const { store: reminderStore } = reminders;
+  useEffect(() => {
+    if (!legId) return;
+    let cancelled = false;
+    void reminderStore.get(legId).then(
+      (saved) => {
+        if (cancelled || !saved) return;
+        setRemind(saved.hours !== null);
+        if (saved.hours !== null) setRemindHours(String(saved.hours));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [legId, reminderStore]);
 
   const isFlight = mode === "flight";
   const startClock = parseClock(start);
@@ -309,6 +338,10 @@ function LegForm({
   const flightOk =
     !isFlight ||
     Object.keys(flightProblems({ carrier, number, fromAirport, toAirport })).length === 0;
+  const hoursParsed = parseReminderHours(remindHours);
+  const remindOk = !isFlight || !remind || hoursParsed !== null;
+  // A reminder needs a moment to remind for: the start time and the departure zone.
+  const canRemind = isFlight && startClock !== null && departureTz !== null;
 
   // A flight's arrival time is local at the arrival airport: only the server can turn it into a
   // length (it holds the time-zone data), so the phone does not.
@@ -339,6 +372,7 @@ function LegForm({
     to !== null &&
     startOk &&
     flightOk &&
+    remindOk &&
     (lengthBy === "length" ? lengthValid : arrivalProblem === null) &&
     !busy &&
     client !== null;
@@ -385,6 +419,27 @@ function LegForm({
       : legClash(day, position, { start: startClock, minutes: planMinutes }, leg?.id);
   const [shifting, setShifting] = useState(false);
 
+  // Turning the reminder on after notifications were refused asks again, if Android still allows.
+  const turnReminder = () => {
+    const next = !remind;
+    setRemind(next);
+    const p = reminders.permission;
+    if (next && p?.status === "denied" && p.canAskAgain) setAsking({ then: "stay" });
+  };
+
+  const answerAsk = async (allow: boolean) => {
+    const pending = asking;
+    setAsking(null);
+    if (!pending) return;
+    const result = allow ? await reminders.requestPermission().catch(() => null) : null;
+    const granted = result?.status === "granted";
+    if (pending.then === "stay") {
+      if (!granted) setRemind(false);
+      return;
+    }
+    void save(pending.shift, granted ? "granted" : "refused");
+  };
+
   const attempt = () => {
     setProblem(null);
     if (clash.kind === "earlier") {
@@ -402,8 +457,24 @@ function LegForm({
     }
   };
 
-  const save = async (shift?: number) => {
+  const save = async (shift?: number, permission?: "granted" | "refused") => {
     if (!ready || !from || !to || !client) return;
+    // A reminder that is on needs the notification permission: ask once, after saying why.
+    const wantsReminder = isFlight && remind && hoursParsed !== null;
+    if (wantsReminder && canRemind && permission === undefined) {
+      const now = await reminders.refreshPermission().catch(() => null);
+      if (now?.status === "undetermined") {
+        setShifting(false);
+        setAsking({ then: "save", ...(shift ? { shift } : {}) });
+        return;
+      }
+    }
+    // Refused: the flight is saved with its reminder off.
+    const hours = isFlight
+      ? wantsReminder && permission !== "refused"
+        ? hoursParsed
+        : null
+      : null;
     setBusy(true);
     setProblem(null);
     const transport: ItemCreate["transport"] = {
@@ -435,6 +506,7 @@ function LegForm({
     // Sent unless the server is to work it out from the arrival time.
     const lengthBody = arrivalGiven ? {} : { duration_minutes: length };
     try {
+      let saved: Item | undefined;
       if (leg && existing) {
         const body: ItemUpdate = {
           transport,
@@ -444,7 +516,7 @@ function LegForm({
         if (dayIndex !== existing.day.day_index) body.day_index = dayIndex;
         if (moved) body.position = position;
         if (shift) body.shift_later_minutes = shift;
-        await call(
+        saved = await call(
           client.PATCH("/v1/items/{item_id}", {
             params: { path: { item_id: leg.id }, header: ifMatch(version) },
             body,
@@ -460,7 +532,7 @@ function LegForm({
           position,
           ...(shift ? { shift_later_minutes: shift } : {}),
         };
-        await call(
+        saved = await call(
           client.POST("/v1/itineraries/{itinerary_id}/days/{day_index}/items", {
             params: {
               path: { itinerary_id: route.itineraryId, day_index: dayIndex },
@@ -471,7 +543,20 @@ function LegForm({
         );
       }
       setShifting(false);
-      onDone();
+      // The reminder is this phone's: kept here, never sent to the server (decision 8).
+      const itemId = leg?.id ?? saved?.id;
+      if (itemId) {
+        if (isFlight) await reminders.setReminder(itemId, trip.id, hours).catch(() => undefined);
+        else await reminders.forgetReminder(itemId).catch(() => undefined);
+      }
+      const notice = reminderNotice({
+        refused: permission === "refused" && wantsReminder,
+        hours,
+        departureAt: saved?.transport?.flight?.departure_at ?? null,
+        nowMs: reminders.now(),
+      });
+      if (notice) setAfterSave(notice);
+      else onDone();
     } catch (e) {
       setShifting(false);
       setProblem(describeError(e));
@@ -490,6 +575,7 @@ function LegForm({
         }),
       );
       setRemoving(false);
+      await reminders.forgetReminder(leg.id).catch(() => undefined);
       onDone();
     } catch (e) {
       setRemoving(false);
@@ -721,6 +807,18 @@ function LegForm({
               : `Length: ${formatMinutes(length)}`}
         </Text>
 
+        {isFlight ? (
+          <ReminderField
+            on={remind}
+            hours={remindHours}
+            onToggle={turnReminder}
+            onHours={setRemindHours}
+            hoursProblem={!remindOk}
+            canRemind={canRemind}
+            permission={reminders.permission}
+          />
+        ) : null}
+
         {multiCity || journey ? (
           <Chip
             label="Journey between cities"
@@ -800,6 +898,24 @@ function LegForm({
         onCancel={() => setShifting(false)}
       />
       <ConfirmSheet
+        visible={asking !== null}
+        title="Allow notifications?"
+        message={`Detour needs permission to show notifications so it can remind you to check in, ${hoursParsed ?? DEFAULT_REMINDER_HOURS} h before departure.`}
+        confirmLabel="Allow notifications"
+        cancelLabel={asking?.then === "stay" ? "Not now" : "Save without a reminder"}
+        destructive={false}
+        busy={busy}
+        onConfirm={() => void answerAsk(true)}
+        onCancel={() => void answerAsk(false)}
+        confirmTestID="leg-remind-allow"
+      />
+      <Sheet visible={afterSave !== null} title="Check-in reminder" onClose={onDone}>
+        <Text style={styles.sheetText} testID="leg-remind-notice">
+          {afterSave}
+        </Text>
+        <Button label="OK" fill onPress={onDone} testID="leg-remind-ok" />
+      </Sheet>
+      <ConfirmSheet
         visible={removing}
         title="Remove this transport?"
         message={`${leg?.display_name ?? "It"} leaves the plan. Your stops stay as they are.`}
@@ -824,4 +940,26 @@ const styles = StyleSheet.create({
   typedRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   typedField: { flex: 1 },
   lengthRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
+  sheetText: { ...type.body, color: colors.text },
 });
+
+/** What is said after saving a flight, before leaving the form, or null when there is nothing to
+ * say: the permission was refused, or the reminder's time had already passed (ADR 035 decision 7:
+ * a flight less than the reminder's hours away gets none). */
+export function reminderNotice(input: {
+  refused: boolean;
+  hours: number | null;
+  departureAt: string | null;
+  nowMs: number;
+}): string | null {
+  if (input.refused) {
+    return "Notifications are not allowed for Detour, so this flight has no check-in reminder. To get one, allow notifications for Detour in Android's settings, then turn the reminder on here.";
+  }
+  if (input.hours !== null && input.departureAt) {
+    const at = Date.parse(input.departureAt);
+    if (!Number.isNaN(at) && at - input.hours * 3_600_000 <= input.nowMs) {
+      return `This flight leaves in less than ${input.hours} h, so the reminder time has already passed and none was set.`;
+    }
+  }
+  return null;
+}

@@ -10,16 +10,23 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are decided; step 1 is built** (2026-12-09, owner request; plan in
-`docs/briefs/plan-flight-status-aviationstack.md`). **Step 1 (flight as a transport mode) is built, 2026-12-10, awaiting
+**Flights, check-in reminders and flight status are decided; steps 1 and 2 are built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`). **Step 2 (the check-in reminder) is built, 2026-12-10, awaiting
+acceptance, tests only, nothing checked on a device** (a fake phone with a fake clock; no server change, no migration):
+`expo-notifications` 58.1.9 with its config plugin (the APK now declares `POST_NOTIFICATIONS`; exact alarms are blocked), a
+local notification per flight leg, **on by default 48 h before departure**, the hours (1 to 72) or off kept per phone in
+SQLite (`flight_reminder`, never sent to the server), the permission asked only when a flight is saved with its reminder on,
+after a sentence saying why, and a provider (`notifications/RemindersProvider.tsx`) that keeps the phone's scheduled set in step
+with the plans at start, on every read or change, and when the app returns to the front; a tap opens the trip on that day. It
+does not run while the app is closed, delivery may be a few minutes late, and there is no check-in link or airline rule
+(`docs/known-limitations.md`; ADR 035 "Step 2 as built"). **Step 1 (flight as a transport mode) is built, 2026-12-10, awaiting
 acceptance, tests only, nothing checked on a device; no migration:** mode `flight` on a transport leg with a `flight`
 object (airline code, number, airports, time zones: format checks only), the server works out `departure_at`,
 `arrival_at`, the arrival clock and its date with `zoneinfo` (`flights/times.py`; the phone does no time-zone
 arithmetic), a flight's end on the plan is its arrival clock in the arrival zone, `GET /v1/timezones/suggest`, trip
 file version 3 (the app's `.detour` wrapper too), and the app's Flight mode in Add transport with the plane icon and the
-row "Flight TP 1234 · LIS → FCO · 10:05 to 13:55 Rome time". **Not built:** the check-in reminder and the notification
-permission (step 2, which also needs the Home airport setting under More: for now `LIS` is a constant), status, the
-poller and push (steps 3 to 6). ADR 035 (**accepted**, with a "Step 1 as built" section naming the choices where the plan's
+row "Flight TP 1234 · LIS → FCO · 10:05 to 13:55 Rome time". **Not built:** the Home airport setting under More (for now
+`LIS` is a constant), status, the poller and push (steps 3 to 6). ADR 035 (**accepted**, with a "Step 1 as built" section naming the choices where the plan's
 field names differ): a check-in reminder on the phone **on by default at 48 h**, typed airport codes with **Lisbon Humberto
 Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification permission. ADR 036, **accepted**: aviationstack's
 Free plan for status, treated by the owner as personal use (the APILayer SaaS agreement's "testing and evaluation" wording is

@@ -22,6 +22,8 @@ import { TripDocumentsScreen } from "./screens/TripDocumentsScreen";
 import { useKeyboardOverlap } from "./components/ds/keyboard";
 import { BottomNav, showsBottomNav } from "./nav/BottomNav";
 import { type Route, NavigationProvider, useNavigation } from "./nav/Navigator";
+import { deviceNotifier, deviceReminderStore } from "./notifications/device";
+import { RemindersProvider } from "./notifications/RemindersProvider";
 import { AddPlaceScreen } from "./screens/AddPlaceScreen";
 import { AddRestaurantScreen } from "./screens/AddRestaurantScreen";
 import { TransportLegScreen } from "./screens/TransportLegScreen";
@@ -205,7 +207,9 @@ export default function App({ cache = deviceCacheStore }: { cache?: CacheStore }
             exchange={deviceExchangeFiles}
           >
             <NavigationProvider>
-              <AppContent />
+              <RemindersProvider notifier={deviceNotifier} store={deviceReminderStore}>
+                <AppContent />
+              </RemindersProvider>
             </NavigationProvider>
           </DocumentsProvider>
         </DataProvider>

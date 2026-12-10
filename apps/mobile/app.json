@@ -10,7 +10,9 @@
       "blockedPermissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon-foreground.png",
@@ -36,7 +38,7 @@
         }
       ]
     },
-    "plugins": ["@maplibre/maplibre-react-native"],
+    "plugins": ["@maplibre/maplibre-react-native", "expo-notifications"],
     "icon": "./assets/icon.png"
   }
 }

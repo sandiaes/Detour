@@ -33,9 +33,15 @@ export type DataContextValue = {
   /** Drop one key from memory and from the device (a deleted trip must not come back offline). */
   forget: (key: string) => void;
   /** Store a value the app just received (for example from a PATCH), keyed like a read. */
-  put: (key: string, data: unknown) => void;
+  put: (key: string, data: unknown, quiet?: boolean) => void;
   /** Change a held value in place (memory and device). Does nothing if it is not held. */
   update: <T>(key: string, change: (old: T) => T) => void;
+  /** Be told when anything held changed (a read arrived, a value was put, updated, forgotten or
+   * invalidated): the key, or "" for everything. Used to keep the check-in reminders in step with
+   * the plans (ADR 035 decision 9). Returns the way to stop listening. */
+  subscribe: (listener: (key: string) => void) => () => void;
+  /** Tell the subscribers that a key changed (a read that arrived, by `useResource`). */
+  announce: (key: string) => void;
 };
 
 const DataContext = createContext<DataContextValue | null>(null);
@@ -54,6 +60,22 @@ export function DataProvider({ cache, children }: { cache: CacheStore; children:
   const [memory] = useState(() => new Map<string, MemoryEntry>());
   const [inflight] = useState(() => new Map<string, Promise<unknown>>());
   const [listeners] = useState(() => new Map<string, Set<(entry: MemoryEntry) => void>>());
+  const [watchers] = useState(() => new Set<(key: string) => void>());
+  const announce = useCallback(
+    (key: string) => {
+      for (const watcher of [...watchers]) watcher(key);
+    },
+    [watchers],
+  );
+  const subscribe = useCallback(
+    (listener: (key: string) => void) => {
+      watchers.add(listener);
+      return () => {
+        watchers.delete(listener);
+      };
+    },
+    [watchers],
+  );
   // Trips on the device belong to the person whose phone fetched them (ADR 034; before, to the
   // installation, which for a person's first phone is the same id). Another person (a new
   // registration, or this phone joined someone with a code) must not see the old data. While the
@@ -67,36 +89,41 @@ export function DataProvider({ cache, children }: { cache: CacheStore; children:
       if (previous && previous.value !== ownerId) {
         memory.clear();
         await cache.clear();
+        announce("");
       }
       await cache.set(INSTALLATION_KEY, ownerId);
     })();
-  }, [ownerId, cache, memory]);
+  }, [ownerId, cache, memory, announce]);
 
   const invalidate = useCallback(
     (prefix: string) => {
       // Only the in-memory copy goes, so the next screen refetches. The saved copy on the device
       // stays (it is what an offline read shows) until the fetch replaces it.
       for (const key of [...memory.keys()]) if (key.startsWith(prefix)) memory.delete(key);
+      announce(prefix);
     },
-    [memory],
+    [memory, announce],
   );
 
   const forget = useCallback(
     (key: string) => {
       memory.delete(key);
       void cache.remove(key);
+      announce(key);
     },
-    [cache, memory],
+    [cache, memory, announce],
   );
 
   const put = useCallback(
-    (key: string, data: unknown) => {
+    (key: string, data: unknown, quiet = false) => {
       const entry = { data, savedAt: Date.now(), fetchedInSession: true };
       memory.set(key, entry);
       void cache.set(key, data, entry.savedAt);
       listeners.get(key)?.forEach((notify) => notify(entry));
+      // `quiet`: the reminders' own reads, which must not wake the reminders again.
+      if (!quiet) announce(key);
     },
-    [cache, memory, listeners],
+    [cache, memory, listeners, announce],
   );
 
   const update = useCallback(
@@ -108,8 +135,19 @@ export function DataProvider({ cache, children }: { cache: CacheStore; children:
   );
 
   const value = useMemo(
-    () => ({ cache, memory, inflight, listeners, invalidate, forget, put, update }),
-    [cache, memory, inflight, listeners, invalidate, forget, put, update],
+    () => ({
+      cache,
+      memory,
+      inflight,
+      listeners,
+      invalidate,
+      forget,
+      put,
+      update,
+      subscribe,
+      announce,
+    }),
+    [cache, memory, inflight, listeners, invalidate, forget, put, update, subscribe, announce],
   );
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
@@ -151,7 +189,7 @@ export function useResource<T>(
   options: { ttlMs?: number } = {},
 ): Resource<T> {
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
-  const { cache, memory, inflight, listeners } = useData();
+  const { cache, memory, inflight, listeners, announce } = useData();
   const { state: backend, retry, reportNetwork } = useBackend();
   const [state, setState] = useState<ResourceState<T>>(INITIAL);
   const [nonce, setNonce] = useState(0);
@@ -233,6 +271,7 @@ export function useResource<T>(
           error: null,
         });
         reportNetwork?.(false);
+        announce(key);
       } catch (error) {
         const offline = error instanceof NetworkError;
         if (offline) reportNetwork?.(true);
@@ -248,7 +287,7 @@ export function useResource<T>(
       cancelled = true;
     };
     // `client` identity changes only when the connection is remade.
-  }, [key, client, backendPhase, nonce, ttlMs, cache, memory, inflight, reportNetwork]);
+  }, [key, client, backendPhase, nonce, ttlMs, cache, memory, inflight, reportNetwork, announce]);
 
   // A change made elsewhere in the app (a plan was selected, trips were planned) shows at once.
   useEffect(() => {
@@ -283,8 +322,9 @@ export function useResource<T>(
       memory.set(key, entry);
       void cache.set(key, data, entry.savedAt);
       setState((s) => ({ ...s, status: "ready", data, savedAt: entry.savedAt, fromCache: false }));
+      announce(key);
     },
-    [key, cache, memory],
+    [key, cache, memory, announce],
   );
 
   const shown = key === null ? INITIAL : state;
