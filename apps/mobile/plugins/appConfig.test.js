@@ -49,7 +49,7 @@ test("a Firebase file the build provides is used and the rest of the Android set
 });
 
 test("no Firebase file is kept in the repository", () => {
-  const root = path.join(__dirname, "..", "..", "..");
+  const root = path.resolve("../..");
   expect(fs.existsSync(path.join(root, "apps/mobile/google-services.json"))).toBe(false);
   expect(fs.readFileSync(path.join(root, ".gitignore"), "utf8")).toMatch(/google-services\.json/);
 });
