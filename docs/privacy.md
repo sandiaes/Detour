@@ -26,6 +26,7 @@ server) are made by the backend, without your installation or trip.
 | Trips, days, stops, times, your own places, stays, visited marks | Backend database (Supabase Free, EU North), schema `app` | Anyone holding your token; the owner of the Supabase project | Until you delete the trip; your own places until deleted (see 5) |
 | A copy of what the app last read (trip list, plans) | Phone, SQLite `detour-cache.db`, table `cache` | The app | Replaced on each read; cleared if the installation changes |
 | Documents kept on this phone only: files and their titles, links, dates, notes | Phone, the app's private files and table `trip_document` | The app | Until you delete them or the trip, or uninstall |
+| Check-in reminders (ADR 035, step 2): your choice for each flight (hours before departure, or off), and the notifications scheduled from it (time and text) | Phone only: SQLite table `flight_reminder`, and Android's own list of scheduled notifications. **Never sent to the backend, never shared with a trip's members, never in a `.detour` file** | The app and Android | Until you change it, remove the flight or the trip, or uninstall |
 | Documents uploaded to a trip (ADR 034, step 6) | Backend: the file **as you picked it** (a photo keeps its own metadata) in the private `trip-files` bucket, its description in `app.trip_document`; a copy on each phone that opened or pre-downloaded it | Everyone on the trip, through the API only; the owner of the Supabase project (stored encrypted at rest by Supabase, not end-to-end) | Until deleted (for everyone), kept on one phone only, or the trip is deleted |
 | Links to your photo albums | Backend, `app.trip_album` (ADR 034, step 5), with a copy on each phone (`trip_extra`) | Everyone on the trip; the owner of the Supabase project. The album itself stays in Google Photos under its own sharing | Until removed, or the trip is deleted |
 | A cover picture chosen from a phone | Backend: a JPEG of at most 1600 px **without location or camera data** in the private `trip-files` bucket (`app.trip_file`); a copy in each phone's `covers/` folder | Everyone on the trip, through the API only; the owner of the Supabase project | Until replaced, removed ("Automatic photo") or the trip is deleted |
@@ -35,8 +36,15 @@ server) are made by the backend, without your installation or trip.
 | Daily backup of `app` (when Actions runs) | GitHub Actions artifact | Collaborators of the private repository | 30 days |
 
 **Not collected:** no name, email, phone number, contacts, location, advertising identifier,
-analytics or crash reporting. The APK asks for no permission beyond the internet: the location and
-"draw over other apps" permissions that libraries declare are removed from the build (Phase 9).
+analytics or crash reporting. **The APK asks for one permission beyond the internet: notifications**
+(Android 13 and later; ADR 035), asked **only when you save a flight with its check-in reminder on**,
+after the app says why, never at start. If you refuse, the flight is saved without a reminder and the
+app does not ask again until you turn a reminder on. The location, "draw over other apps" and
+exact-alarm permissions that libraries declare are removed from the build (Phase 9; ADR 035 decision
+12). The reminders are local notifications: no push token is read and nothing is sent to Google or to
+the backend for them. (The notifications library carries Firebase Cloud Messaging code for the push
+alerts of ADR 037, which are not built; without the project's `google-services.json` it is not set
+up. This is to be confirmed on the built APK.)
 
 ## 3. Documents stay on this phone (ADR 023)
 

@@ -49,6 +49,27 @@ declare location and "draw over other apps" permissions; Phase 9 removes them fr
 `android.blockedPermissions` in `app.json` (checked with `npx expo config --type introspect`). A map
 pin is placed by hand; coordinates are typed or come from a search result.
 
+### 2.3a Notification permission (ADR 035, step 2)
+
+The APK declares one permission the app asks for, `POST_NOTIFICATIONS` (Android 13 and later),
+through `expo-notifications` and its config plugin (no native project is edited). The app asks only
+when the user first saves a flight with its check-in reminder on (the default), after a sentence
+saying why; never at start. The channel "Check-in reminders" is created before the prompt, as Android
+13 requires. The library's own manifest also declares `RECEIVE_BOOT_COMPLETED`, so Android's alarms for
+reminders are set again after a restart.
+
+Exact alarms are **not** declared: `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM` are in
+`android.blockedPermissions`, the reminders use approximate delivery, and Android may deliver one a few
+minutes late. `plugins/permissions.test.js` fails if `app.json` stops blocking them, and if an upgrade of
+`expo-notifications` declares any permission beyond the two above, so this section is read again. The
+libraries' merged manifest is known only when the APK is built: check it with
+`aapt dump permissions` on the next APK (not done; nothing has been run on a device).
+
+The reminder setting and the scheduled notifications stay on the phone (a notification's text names
+the flight, its airports' clock times and the date, and is visible on the lock screen according to the
+user's Android settings). `expo-notifications` includes Firebase Cloud Messaging code; no push token
+is requested and nothing is registered until ADR 037 is built.
+
 ### 2.4 Documents on the phone
 
 Stored in the app's private storage (other apps cannot read them on an unrooted phone). Not

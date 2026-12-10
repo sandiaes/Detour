@@ -24,6 +24,7 @@ language model) are in the [product brief](product-brief.md), section 8.
 
 | Not built | Status |
 |---|---|
+| **Flight status, gate changes and alerts** | Decided (ADRs 036 and 037), not built: only the check-in reminder is (steps 3 to 6 of the flight plan) |
 | **Public transport routing** | Not built: legs are entered by hand (ADR 032). Phase 10 (Transitous or nothing) is not started |
 | Suggested transit time for a leg | Not built; manual legs only (ADR 032) |
 | **Weather** | After the MVP; needs an ADR (D6) |
@@ -46,7 +47,16 @@ language model) are in the [product brief](product-brief.md), section 8.
 | A reinstall is a new installation: old trips are not visible | Import the backup file |
 | The database has no backups of its own (Supabase Free) | The daily "Back up app data" workflow, when Actions runs |
 | Trip files made before 2026-11-16 (version 1) carry no stays, transport legs or Car choice | An import of such a file has a car and no stays; files exported now (version 3) carry all three (ADR 032) |
-| A flight is typed by hand: its airline code, number and airports are checked for how they are written, not that they exist; a time zone is proposed from the place picked (within 100 km of a known city) or from the home airport (LIS), and is otherwise picked from a list | No airport table and no flight lookup yet (ADR 035); the home airport cannot be changed on the phone yet, and there is no check-in reminder, status or alert until the next steps are built |
+| A flight is typed by hand: its airline code, number and airports are checked for how they are written, not that they exist; a time zone is proposed from the place picked (within 100 km of a known city) or from the home airport (LIS), and is otherwise picked from a list | No airport table and no flight lookup yet (ADR 035); the home airport cannot be changed on the phone yet, and there is no flight status or alert until the next steps are built |
+| **Check-in reminders** (ADR 035, step 2): **Android may deliver one a few minutes late** (no exact alarms), and the reminder says so | The app does not ask for exact alarms, which Android 14 denies by default |
+| A check-in reminder has **no check-in link, no airline rule and no deadline**: it is the hours before departure you choose (48 by default) | Detour does not know airlines' rules and does not guess them |
+| A reminder is **scheduled by the app, so it follows the plan as of the last time the app read it.** A change made by a partner, or on another phone, reaches this phone when the app is opened or comes back to the front (shared trips are also read every minute while one is open); while the app is closed the reminder stays as it was | No background reading or push for it (the alerts of ADR 037 are not built) |
+| A reminder needs a start time, the departure's time zone and a date on the flight; a flight less than the reminder's hours away gets none, and the form says so | The server works out the departure instant; with a value missing there is nothing to remind for |
+| **Reminders are per phone**: a new phone, or a reinstall, has none until the flight is opened and its reminder set again; the choice is not shared with the trip's members or put in a trip file | Decision 8 of ADR 035 |
+| A flight that arrives from a partner or an import has the default reminder (on, 48 h), but **it is scheduled only once notifications are allowed on this phone**, and the app never asks at start: open the flight and save it to be asked | Decision 11 of ADR 035 |
+| If notifications are refused, a flight is saved with its reminder off; Android shows its prompt at most twice, then only the phone's settings can allow them | Android's rule |
+| The phone keeps at most the 50 soonest reminders; the rest are scheduled as the app runs again | Headroom for the iPhone build, which holds 64 |
+| The notification's small icon is the app's default and has not been checked on a device | Nothing in step 2 was run on a phone |
 
 ## Hosting
 

@@ -5,7 +5,8 @@
   (owner request: "the basic flight features other trip apps have"; plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
   step 0). **Step 1 of the plan is built** (2026-12-10, tests only, nothing checked on a device; see
-  "Step 1 as built" below); step 2 (the reminder) is not.
+  "Step 1 as built" below). **Step 2 of the plan (the reminder) is built** (2026-12-10, tests only, nothing
+  checked on a device; see "Step 2 as built" below).
 - **Date:** 2026-12-09
 - **Amends:** [`032-manual-transport-legs.md`](032-manual-transport-legs.md) (a seventh mode,
   `flight`, and time zones on a leg), [`028-trip-export-and-import.md`](028-trip-export-and-import.md)
@@ -257,6 +258,61 @@ detail open (the owner may change any):
    reads 1 to 3.
 7. **No new migration, no new dependency, no new provider.** The `tzdata` the server uses is the
    operating system's through `zoneinfo`.
+
+## Step 2 as built (2026-12-10)
+
+Built: the check-in reminder, the notification permission flow, `expo-notifications` with its config
+plugin, and the documents of decision 12. **Tests only; nothing was run on a phone** (the tests use a fake
+phone with a clock the test moves, `testing/fakeNotifier.ts`, and the native module is mocked). Not built:
+the Home airport **setting** under More (decision 4a; `LIS` is still a constant) and everything of ADRs 036 and
+037. Choices the build made where this ADR left a detail open (the owner may change any):
+
+1. **Package.** `expo-notifications` **58.1.9**, pinned exactly: the version Expo's own list for SDK 58
+   gives (`~58.1.9` in `expo/bundledNativeModules.json`). Added to `app.json` as a plain plugin, no icon or
+   colour option. Its Android manifest declares `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` (so
+   Android's alarms are set again after a restart). `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM` are
+   added to `android.blockedPermissions`, and `plugins/permissions.test.js` fails if the library ever declares a
+   permission beyond those two. **A finding to know:** the library depends on `com.google.firebase:firebase-messaging`
+   25.0.1, so Firebase Cloud Messaging client code is in the APK although step 2 reads no push token and uses
+   local notifications only. It is not set up without the project's `google-services.json` (ADR 037, step 6).
+   The merged manifest of a built APK was **not** looked at: check it with `aapt dump permissions`.
+2. **Where it lives.** `domain/checkins.ts` (the rules, pure), `notifications/notifier.ts` (the interface),
+   `notifications/device.ts` (expo-notifications), `notifications/store.ts` (the per-phone setting, SQLite table
+   `flight_reminder`), `notifications/RemindersProvider.tsx` (keeps the phone in step with the plans), and
+   `components/ReminderField.tsx` in the flight form (Add transport). `DataProvider` gained `subscribe` so the provider
+   hears every read, put, update, forget and invalidate.
+3. **The setting (decision 8).** Only a choice that differs from the default (on, 48 h) is stored; "off" is stored as 0
+   hours. Settings of trips that are gone from the person's trip list are dropped. Nothing about a reminder is sent to the
+   server; the form's request bodies carry no reminder field (tested).
+4. **The notification.** Title "Check-in reminder"; body the decision 7 template ("Check in for TP 1234 to Rome: departs
+   21:00 Lisbon time, Sat 1 May", or "Check in for your flight to Rome"); a missing clock or date is left out, never invented.
+   One notification per flight, identifier `checkin:<item id>`, on the channel `checkin-reminders` ("Check-in reminders"),
+   a date trigger with `delivery: "bestEffort"` (never an exact alarm). Its data carries the trip, plan, day and item so a
+   tap can open the trip, and so the phone's set can be read back and compared with the plan.
+5. **Kept in step (decision 9).** `sync` reads the person's trips and each current trip's active plan (a trip with dates, status
+   `active`, whose last day is not more than two days past) through the app's own cache: a read of this session when it is
+   under a minute old, else the server, else the copy on the phone, so it works offline. It runs when the app starts and the
+   server is reached, after any read, put, update, forget or invalidate of the trips or a plan (so after an edit, a deletion,
+   a partner's change read by a shared trip's 60 s refresh), after a setting changes, and when the app comes back to the front
+   (at most once a minute, forcing a new read). One run at a time; a change during a run asks for one more.
+   It cancels reminders that no longer match (a removed leg, a moved time or text, a deleted or past trip) and schedules the
+   missing ones. **A trip whose plan could not be read keeps its reminders** (a bad connection never wipes them); a trip no
+   longer in the list loses them. Only the 50 soonest are held (the iPhone build will hold 64).
+   **It does not run while the app is closed**, so a partner's change reaches this phone's reminders the next time the app
+   opens (`docs/known-limitations.md`).
+6. **The permission flow (decision 11).** Saving a flight whose reminder is on and which has a start time and a departure zone
+   shows a sheet first ("Detour needs permission to show notifications so it can remind you to check in, 48 h before
+   departure.", with "Allow notifications" and "Save without a reminder") when Android has never been asked; only
+   "Allow" shows Android's prompt, after the channel is created. Refused (or "Save without a reminder"): the flight is saved, its
+   reminder is stored off, and a sheet says how to allow notifications. The app never asks at start. Turning a reminder on again
+   after a refusal asks again while Android still allows it. When the permission is not given, `sync` schedules nothing.
+7. **A flight that did not come from this form** (a partner's, an import) has the default reminder in the plan but is scheduled only
+   once notifications are allowed on this phone, which happens the first time a flight is saved with its reminder on, because
+   the app never asks at start. This is recorded in `known-limitations.md`.
+8. **"The reminder time has passed" (decision 7).** The phone does no time-zone arithmetic, so it learns the departure instant from the
+   server's answer to the save; if the reminder's time is already behind the phone's clock, a sheet says so after saving.
+9. **A tap (decision 7).** Opens the trip's overview on that day with the flight selected, with Trips under it (also when the app
+   was started by the tap), once per delivered notification.
 
 ## Alternatives
 
