@@ -5,6 +5,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import httpx
 import structlog
@@ -15,6 +16,7 @@ from sqlalchemy.exc import OperationalError
 
 from detour_api import __version__
 from detour_api.abuse import RequestLimiter, retry_after_header
+from detour_api.adapters.aviationstack import AviationstackClient
 from detour_api.adapters.github import GitHubDispatcher
 from detour_api.adapters.photon import PhotonClient
 from detour_api.adapters.valhalla import ValhallaClient
@@ -26,6 +28,7 @@ from detour_api.routers import (
     changes,
     config,
     exchange,
+    flights,
     health,
     images,
     installations,
@@ -55,12 +58,17 @@ def create_app(
     wikimedia_transport: httpx.BaseTransport | None = None,
     routing_transport: httpx.BaseTransport | None = None,
     github_transport: httpx.BaseTransport | None = None,
+    aviationstack_transport: httpx.BaseTransport | None = None,
+    clock: Callable[[], datetime] | None = None,
     image_store: ImageStore | None = None,
     file_store: ImageStore | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
     log = get_logger("detour.api")
+    # The wall clock the flight-status rules read (the 6 hours around a departure, the 15 minutes
+    # of a fresh answer); tests inject a fake one.
+    now: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -70,6 +78,9 @@ def create_app(
         app.state.image_store = image_store or make_store(settings)
         app.state.file_store = file_store or make_file_store(settings)
         app.state.github = GitHubDispatcher(settings, app.state.engine, github_transport)
+        app.state.aviationstack = AviationstackClient(
+            settings, app.state.engine, aviationstack_transport, utcnow=now
+        )
         app.state.travel_time = TravelTimeService(
             settings,
             app.state.engine,
@@ -103,6 +114,10 @@ def create_app(
     app.state.wikimedia_transport = wikimedia_transport
     app.state.photon = PhotonClient(settings, None)
     app.state.github = GitHubDispatcher(settings, None)
+    app.state.aviationstack = AviationstackClient(
+        settings, None, aviationstack_transport, utcnow=now
+    )
+    app.state.clock = now
     app.state.travel_time = TravelTimeService(settings, None, ValhallaClient(settings, None))
     install_handlers(app)
 
@@ -167,6 +182,7 @@ def create_app(
     app.include_router(timezones.router)
     app.include_router(exchange.router)
     app.include_router(trips.router)
+    app.include_router(flights.router)
     app.include_router(itineraries.router)
     app.include_router(changes.router)
     app.include_router(restaurants.router)

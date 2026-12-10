@@ -84,11 +84,16 @@ def window_resume_date(
     provider: str,
     *,
     window_cap: int,
+    daily_budget: int | None = None,
     window_days: int = WINDOW_DAYS,
 ) -> date | None:
-    """The first UTC day on which a call is allowed again by the window alone, or ``None`` if one
-    is allowed today. It is the day the window slides past enough old calls, assuming none is made
-    meanwhile ("Flight updates paused until <date>", ADR 036, decision 8)."""
+    """The first UTC day on which a call is allowed again, or ``None`` if one is allowed today.
+
+    The window alone: the day it slides past enough old calls, assuming none is made meanwhile
+    ("Flight updates paused until <date>", ADR 036, decision 8). With ``daily_budget`` the day's
+    own ceiling counts too: a day already holding that many calls waits for tomorrow. A read only:
+    nothing is reserved, so it may be called as often as a screen needs.
+    """
     with engine.begin() as conn:
         today = conn.execute(text("SELECT (now() AT TIME ZONE 'UTC')::date")).scalar_one()
         rows = conn.execute(
@@ -98,7 +103,28 @@ def window_resume_date(
             ),
             {"p": provider, "days": window_days, "today": today},
         ).all()
-    return _resume_date(today, [(r[0], r[1]) for r in rows], window_cap, window_days)
+    return _allowed_from(today, [(r[0], r[1]) for r in rows], window_cap, daily_budget, window_days)
+
+
+def _allowed_from(
+    today: date,
+    rows: list[tuple[date, int]],
+    window_cap: int,
+    daily_budget: int | None,
+    window_days: int,
+) -> date | None:
+    """``_resume_date`` plus the daily ceiling; the later of the two waits."""
+    if window_cap <= 0 or (daily_budget is not None and daily_budget <= 0):
+        return today + timedelta(days=window_days)  # nothing may ever be spent: never soon
+    by_window = _resume_date(today, rows, window_cap, window_days)
+    spent_today = sum(calls for used, calls in rows if used == today)
+    by_day = (
+        today + timedelta(days=1)
+        if daily_budget is not None and spent_today >= daily_budget
+        else None
+    )
+    found = [d for d in (by_window, by_day) if d is not None]
+    return max(found) if found else None
 
 
 def _resume_date(

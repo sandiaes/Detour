@@ -874,6 +874,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/trips/{trip_id}/flights/{item_id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The cached status of a flight leg, at once: it never waits on the provider. 404 for a leg that is not a flight of this trip; 422 flight_incomplete without an airline code, a number and a dated day. */
+    get: operations["get_flight_status"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/trips/{trip_id}/flights/{item_id}/status/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask the provider once for this flight (Refresh now), then answer as the read does. Within 6 hours of the departure only (409 refresh_not_allowed); a cache younger than 15 minutes is returned without a call; 409 flight_budget_exhausted; 503 flight_status_unavailable with a reason. */
+    post: operations["refresh_flight_status"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/itineraries/{itinerary_id}": {
     parameters: {
       query?: never;
@@ -1202,6 +1236,25 @@ export interface components {
        */
       covered_by_item_id?: string | null;
     };
+    /** ArrivalStatus */
+    ArrivalStatus: {
+      /** Terminal */
+      terminal?: string | null;
+      /** Gate */
+      gate?: string | null;
+      /** Delay Minutes */
+      delay_minutes?: number | null;
+      /** Scheduled */
+      scheduled?: string | null;
+      /** Estimated */
+      estimated?: string | null;
+      /** Actual */
+      actual?: string | null;
+      /** Timezone */
+      timezone?: string | null;
+      /** Baggage */
+      baggage?: string | null;
+    };
     /** AttributionEntry */
     AttributionEntry: {
       /** Name */
@@ -1503,6 +1556,23 @@ export interface components {
       start?: components["schemas"]["StayStart"] | null;
       /** Items */
       items: components["schemas"]["Item"][];
+    };
+    /** DepartureStatus */
+    DepartureStatus: {
+      /** Terminal */
+      terminal?: string | null;
+      /** Gate */
+      gate?: string | null;
+      /** Delay Minutes */
+      delay_minutes?: number | null;
+      /** Scheduled */
+      scheduled?: string | null;
+      /** Estimated */
+      estimated?: string | null;
+      /** Actual */
+      actual?: string | null;
+      /** Timezone */
+      timezone?: string | null;
     };
     /**
      * Destination
@@ -2166,6 +2236,113 @@ export interface components {
        * @description Read-only, ignored on write: the arrival's local date in the arrival zone
        */
       arrival_date?: string | null;
+    };
+    /**
+     * FlightStatus
+     * @description The parsed snapshot of ADR 036, decision 5. Nothing else of the response is kept: no raw
+     *     body, no live position, no aircraft, no airline name.
+     */
+    FlightStatus: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "scheduled" | "active" | "landed" | "cancelled" | "incident" | "diverted" | "unknown";
+      departure: components["schemas"]["DepartureStatus"];
+      arrival: components["schemas"]["ArrivalStatus"];
+      /**
+       * Time Basis
+       * @default unknown
+       * @enum {string}
+       */
+      time_basis: "local" | "utc" | "unknown";
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /**
+       * Source
+       * @default aviationstack
+       * @constant
+       */
+      source: "aviationstack";
+    };
+    /** FlightStatusErrorBody */
+    FlightStatusErrorBody: {
+      /** Detail */
+      detail: string;
+      /**
+       * Code
+       * @description Stable machine-readable reason, for example region_not_available
+       */
+      code?: string | null;
+      /**
+       * Reason
+       * @description Why: too_early, too_late, no_departure (409 refresh_not_allowed); busy, paced, paused, quota, stopped, database, rate_limited, timeout, network, http_error, bad_response (503 flight_status_unavailable)
+       */
+      reason?: string | null;
+      /**
+       * Retry After Seconds
+       * @description When the provider or the pacing says to wait, in seconds
+       */
+      retry_after_seconds?: number | null;
+      /**
+       * Budget Exhausted Until
+       * @description With 409 flight_budget_exhausted: the first day a call is allowed
+       */
+      budget_exhausted_until?: string | null;
+    };
+    /**
+     * FlightStatusView
+     * @description The cached status of one flight leg, read at once: reading never waits on the provider.
+     */
+    FlightStatusView: {
+      /**
+       * Item Id
+       * Format: uuid
+       */
+      item_id: string;
+      /**
+       * State
+       * @description found: the snapshot is the provider's last answer. not_yet_available: it was asked and did not have the flight (yet). not_fetched: it was never asked
+       * @enum {string}
+       */
+      state: "found" | "not_yet_available" | "not_fetched";
+      /** @description Null unless state is found */
+      snapshot: components["schemas"]["FlightStatus"] | null;
+      /**
+       * Fetched At
+       * @description When the provider was last asked, also when it had nothing; null if never
+       */
+      fetched_at: string | null;
+      /**
+       * Source
+       * @description Where every value in the snapshot came from
+       * @default aviationstack
+       * @constant
+       */
+      source: "aviationstack";
+      /**
+       * Stale
+       * @description The value is more than 30 minutes past the check that should have replaced it (ADR 036, decision 11): show it as 'last known', not 'updated'
+       */
+      stale: boolean;
+      /**
+       * Refreshable
+       * @description A Refresh now would be made: within 6 hours of the departure, the cache older than 15 minutes, the budget not spent and the provider not stopped
+       */
+      refreshable: boolean;
+      /**
+       * Budget Exhausted Until
+       * @description The month's budget (a rolling 31 days) or the day's is spent: the first UTC day a call is allowed again. Null while a call is allowed
+       */
+      budget_exhausted_until: string | null;
+      /**
+       * Provider Problem
+       * @description Why a call would not be made now, as this server knows it without calling: not_set_up (no key), stopped (the provider refused the key or account), quota (it said its limit is reached), paused (it kept failing). Null when none is known
+       */
+      provider_problem: ("not_set_up" | "stopped" | "quota" | "paused") | null;
     };
     /** GenerationResult */
     GenerationResult: {
@@ -7771,6 +7948,133 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  get_flight_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        trip_id: string;
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlightStatusView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  refresh_flight_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        trip_id: string;
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlightStatusView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlightStatusErrorBody"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FlightStatusErrorBody"];
         };
       };
     };

@@ -7,7 +7,9 @@
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
   step 0). **Step 3 is built (2026-12-10; "Step 3 as built" below): the adapter, the rolling budget
   window, the cache table and the log redaction, checked by tests against the documentation's
-  examples only. No call has ever been made to aviationstack, and nothing calls the adapter yet.**
+  examples only. No call has ever been made to aviationstack.** **Step 4 is built (2026-12-10; "Step 4
+  as built" below): status on read and "Refresh now", checked by tests only (a mock provider, a real
+  database, a fake phone); the only caller of the adapter is "Refresh now".**
 - **Date:** 2026-12-09
 - **Verification:** ◐ **Partly verified.** Pages read on 2026-12-09 are listed under "Sources".
   `apilayer.com` was first refused by this environment's network; the owner allowed it the same
@@ -409,6 +411,73 @@ left a detail open (the owner may change any):
 9. **Key reset** (the open point of decision 14): the getting-started page says "You can always
    generate a new key using your account dashboard" (read 2026-12-10); written in
    `docs/deployment.md`. It does not say the old key stops working at once.
+
+## Step 4 as built (2026-12-10)
+
+Built, **tests only**: `GET /v1/trips/{id}/flights/{item_id}/status`, `POST .../status/refresh`, the
+status row under a flight in the app, the generated client. **No call was ever made to
+aviationstack**, nothing was checked on a device and there is no migration (the cache is step 3's
+`app.flight_status`). Choices the build made where the plan's text or this ADR left a detail open
+(the owner may change any):
+
+1. **The read** returns `FlightStatusView`: `state` (`found`, `not_yet_available`, `not_fetched`), the
+   `snapshot` of decision 5 exactly as the adapter parsed it, `fetched_at` (also set when the
+   provider had nothing), `source`, `stale` (decision 11: more than 30 minutes past `next_check_at`;
+   until the poller of step 5 sets that column it is always false), `refreshable`,
+   `budget_exhausted_until` and `provider_problem`. It makes two database reads (the cache and the
+   budget counter) and **no provider call, whatever the cache holds**; a test counts the requests.
+   Authorised like every trip read (membership; 404 for anyone else and for an item that is not a
+   flight of that trip; 422 `flight_incomplete` without a carrier, number or a dated day).
+2. **`refreshable`** is true when all of these hold, and the same function refuses the POST: the leg
+   has a departure instant (start time and departure zone; else the POST says `no_departure`), the
+   time is **within 6 hours before or after the departure** (the plan says "within 6 h of
+   departure"; read as either side, so the arrival of a short flight can be refreshed; a long-haul
+   arrival cannot, and a later change would only move `REFRESH_WINDOW`), the cached answer is **older
+   than 15 minutes** (exactly 15 is fresh), the budget allows one more call and `provider_problem`
+   is null.
+3. **The refresh** takes a transaction-scoped advisory lock keyed by flight and local date (12 s
+   `lock_timeout`; a phone that cannot get it in time is told `busy`), then **re-reads the cache**: if
+   the first phone's answer is under 15 minutes old, it is returned with no call. That is how two
+   phones cause one call; a test with two threads and a 0.6 s provider proves it and fails without
+   the lock. The lock holds one idle connection and nothing else, and the call and the cache write use
+   their own connections. The call is `flight_status(..., refresh=True)`, so it may spend the five
+   calls the poller leaves. The cache keeps the row's `next_check_at` (step 5 owns the schedule) and
+   sets `retain_until` to 7 days after the leg's own arrival instant.
+4. **The budget on read.** `budget_exhausted_until` is `window_resume_date(cap 100, daily 20)`: the
+   first UTC day a **refresh** may be made again. It reads the counter without reserving anything. A
+   spent day (20 calls) reads "until tomorrow". At 95 calls the poller's share is gone but a refresh
+   still has five, and the read says nothing is paused. The app writes the ADR's words: "Flight
+   updates paused until Sun 3 Jan: monthly limit reached" (also true of a spent day, which no real
+   use should reach).
+5. **Errors.** POST: 409 `refresh_not_allowed` (`reason`: `too_early`, `too_late`, `no_departure`),
+   409 `flight_budget_exhausted` (with `budget_exhausted_until`), 503 `flight_status_unavailable` with
+   the adapter's reason (`not_set_up`, `busy`, `paced`, `paused`, `quota`, `stopped`, `database`,
+   `rate_limited`, `timeout`, `network`, `http_error`, `bad_response`) and `retry_after_seconds` when
+   the provider or the pacing gave one. The provider's own code, message and URL never reach the body.
+   A failed refresh leaves the cache as it was.
+6. **`provider_problem`** is what the API process already knows without calling
+   (`AviationstackClient.problem()`): `not_set_up` (no key or switched off), `stopped` (decision 10's
+   credential codes), `quota` (24 h block), `paused` (the circuit breaker is open). It is in the
+   process's memory, so a Render restart forgets it and the next refresh finds out again at the cost
+   of one counted call (known limitation).
+7. **The app.** Under a flight in the day list (the itinerary screen and the Map tab of a trip; not a
+   past trip, not a change preview, not a flight without its airline code, number or a dated day):
+   a chip with the status word (decision 6; `incident` reads "Incident" with the sentence of decision
+   6 below it), a second chip "+35 min" when the delay is positive, "Terminal 2 · Gate D11", the delay
+   line when it is zero ("On time"), early or not known, the arrival terminal, gate and belt **only
+   when known**, "updated 14:32 · aviationstack" (or "last known 14:32", or "aviationstack has no
+   record of this flight yet · checked 14:32"), and Refresh while `refreshable`. **Every value the
+   provider left out reads "not known yet".** The time is the phone's own clock: the server's instant,
+   shown by the phone, no zone arithmetic. **The provider's scheduled, estimated and actual times are
+   not shown**: decision 12's time basis is still unsettled, and the delay in minutes needs none. A
+   saved copy that was not read in this session (offline) shows no Refresh. A provider that is down,
+   a spent budget and a failed refresh are each written beside the last status, naming aviationstack.
+8. **Credit.** `GET /v1/attributions` adds "Flight status from aviationstack" (More, Settings, Credits)
+   while the provider is switched on, as decision 17 says; with no key it is not listed.
+9. **Not built:** the poller, push and a row's deletion (`purge_expired` exists and nothing calls it,
+   so a cached row stays until step 5), the Home airport setting, and anything that needs a real
+   answer (the time basis, how far ahead the Free plan reaches, what a cancelled or gate-less record
+   really looks like).
 
 ## Sources (read 2026-12-09)
 

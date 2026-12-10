@@ -24,7 +24,7 @@ language model) are in the [product brief](product-brief.md), section 8.
 
 | Not built | Status |
 |---|---|
-| **Flight status, gate changes and alerts** | Decided (ADRs 036 and 037), not built: only the check-in reminder is (steps 3 to 6 of the flight plan) |
+| **Automatic flight alerts** (gate changes, delays, cancellations pushed to the phone) | Decided (ADRs 036 and 037), not built: the check-in reminder and flight status **on read** are (steps 5 and 6 of the flight plan, the poller and push, are next) |
 | **Public transport routing** | Not built: legs are entered by hand (ADR 032). Phase 10 (Transitous or nothing) is not started |
 | Suggested transit time for a leg | Not built; manual legs only (ADR 032) |
 | **Weather** | After the MVP; needs an ADR (D6) |
@@ -57,6 +57,12 @@ language model) are in the [product brief](product-brief.md), section 8.
 | If notifications are refused, a flight is saved with its reminder off; Android shows its prompt at most twice, then only the phone's settings can allow them | Android's rule |
 | The phone keeps at most the 50 soonest reminders; the rest are scheduled as the app runs again | Headroom for the iPhone build, which holds 64 |
 | The notification's small icon is the app's default and has not been checked on a device | Nothing in step 2 was run on a phone |
+| **Flight status is on read only** (ADR 036, step 4): it shows what the server last asked aviationstack, and **nothing asks by itself yet** (the poller is step 5). A flight shows "Status not known yet" until someone presses Refresh, and Refresh exists only within 6 hours before or after the departure, when the last answer is older than 15 minutes, while the budget lasts | Refresh asks aviationstack once, for everyone on the trip |
+| **Status comes from aviationstack's Free plan: about 15 flights in any 31 days** (95 calls for scheduled checks, 5 more for Refresh, 20 a day). When the budget is spent the flight shows "Flight updates paused until <date>: monthly limit reached", with the last status beneath it | ADR 036 decisions 8 and 19; the Basic plan is the exit |
+| **Status has never been checked against a real answer**: no call was ever made to aviationstack, the parser and the screens were tested on the documentation's example and variants built from it | The owner's check on a phone is step 8 of the flight plan |
+| The provider's clock times (scheduled, estimated, actual) are **not shown**: the documentation does not say which clock they are on, so the app shows the delay in minutes, the terminal and the gate, and when the server last asked (on the phone's own clock) | ADR 036 decision 12; the time basis is recorded in each snapshot and settles with the first real answers |
+| "Provider not answering", "paused" and "limit reached" notes come from **what the API process remembers**: a Render restart forgets them, and the next Refresh finds out again at the cost of one counted call | `adapters/aviationstack.py`, `AviationstackClient.problem` |
+| Status is not shown for a **past trip**, for a flight without its airline code, number or a dated day, or for a leg inside a change preview | Nothing to ask the provider |
 
 ## Hosting
 

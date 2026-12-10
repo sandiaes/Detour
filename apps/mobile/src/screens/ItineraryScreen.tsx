@@ -224,6 +224,7 @@ export function ItineraryScreen({ route }: { route: ItineraryRoute }) {
         onSelectionChange={(id) => nav.replace({ ...route, itemId: id })}
         onDetails={openDetails}
         onShowList={() => setView("days")}
+        tripId={route.tripId}
         header={
           <>
             {top}

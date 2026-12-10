@@ -5009,6 +5009,192 @@
         }
       }
     },
+    "/v1/trips/{trip_id}/flights/{item_id}/status": {
+      "get": {
+        "tags": [
+          "flights"
+        ],
+        "summary": "The cached status of a flight leg, at once: it never waits on the provider. 404 for a leg that is not a flight of this trip; 422 flight_incomplete without an airline code, a number and a dated day.",
+        "operationId": "get_flight_status",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trip Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightStatusView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/v1/trips/{trip_id}/flights/{item_id}/status/refresh": {
+      "post": {
+        "tags": [
+          "flights"
+        ],
+        "summary": "Ask the provider once for this flight (Refresh now), then answer as the read does. Within 6 hours of the departure only (409 refresh_not_allowed); a cache younger than 15 minutes is returned without a call; 409 flight_budget_exhausted; 503 flight_status_unavailable with a reason.",
+        "operationId": "refresh_flight_status",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trip Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightStatusView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightStatusErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightStatusErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/v1/itineraries/{itinerary_id}": {
       "get": {
         "tags": [
@@ -6994,6 +7180,101 @@
         "title": "Arrival",
         "description": "The drive from the previous day's base city that starts the first day at a new one."
       },
+      "ArrivalStatus": {
+        "properties": {
+          "terminal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Minutes"
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled"
+          },
+          "estimated": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated"
+          },
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baggage"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ArrivalStatus"
+      },
       "AttributionEntry": {
         "properties": {
           "name": {
@@ -7714,6 +7995,90 @@
           "items"
         ],
         "title": "Day"
+      },
+      "DepartureStatus": {
+        "properties": {
+          "terminal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Minutes"
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled"
+          },
+          "estimated": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated"
+          },
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DepartureStatus"
       },
       "Destination": {
         "properties": {
@@ -9389,6 +9754,226 @@
         "type": "object",
         "title": "FlightInfo",
         "description": "What the user typed about a flight (ADR 035). Each value is checked for its format only:\nnothing is looked up, so a carrier or an airport may not exist. Every field is optional: a\nflight without a number is still a leg, it just gets no status. No airline name, seat, booking\nreference, fare or ticket number is stored (ADR 017)."
+      },
+      "FlightStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "active",
+              "landed",
+              "cancelled",
+              "incident",
+              "diverted",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "departure": {
+            "$ref": "#/components/schemas/DepartureStatus"
+          },
+          "arrival": {
+            "$ref": "#/components/schemas/ArrivalStatus"
+          },
+          "time_basis": {
+            "type": "string",
+            "enum": [
+              "local",
+              "utc",
+              "unknown"
+            ],
+            "title": "Time Basis",
+            "default": "unknown"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "source": {
+            "type": "string",
+            "const": "aviationstack",
+            "title": "Source",
+            "default": "aviationstack"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "departure",
+          "arrival",
+          "fetched_at"
+        ],
+        "title": "FlightStatus",
+        "description": "The parsed snapshot of ADR 036, decision 5. Nothing else of the response is kept: no raw\nbody, no live position, no aircraft, no airline name."
+      },
+      "FlightStatusErrorBody": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Stable machine-readable reason, for example region_not_available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why: too_early, too_late, no_departure (409 refresh_not_allowed); busy, paced, paused, quota, stopped, database, rate_limited, timeout, network, http_error, bad_response (503 flight_status_unavailable)"
+          },
+          "retry_after_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Seconds",
+            "description": "When the provider or the pacing says to wait, in seconds"
+          },
+          "budget_exhausted_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Exhausted Until",
+            "description": "With 409 flight_budget_exhausted: the first day a call is allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "FlightStatusErrorBody"
+      },
+      "FlightStatusView": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "found",
+              "not_yet_available",
+              "not_fetched"
+            ],
+            "title": "State",
+            "description": "found: the snapshot is the provider's last answer. not_yet_available: it was asked and did not have the flight (yet). not_fetched: it was never asked"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlightStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless state is found"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At",
+            "description": "When the provider was last asked, also when it had nothing; null if never"
+          },
+          "source": {
+            "type": "string",
+            "const": "aviationstack",
+            "title": "Source",
+            "description": "Where every value in the snapshot came from",
+            "default": "aviationstack"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "description": "The value is more than 30 minutes past the check that should have replaced it (ADR 036, decision 11): show it as 'last known', not 'updated'"
+          },
+          "refreshable": {
+            "type": "boolean",
+            "title": "Refreshable",
+            "description": "A Refresh now would be made: within 6 hours of the departure, the cache older than 15 minutes, the budget not spent and the provider not stopped"
+          },
+          "budget_exhausted_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Exhausted Until",
+            "description": "The month's budget (a rolling 31 days) or the day's is spent: the first UTC day a call is allowed again. Null while a call is allowed"
+          },
+          "provider_problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_set_up",
+                  "stopped",
+                  "quota",
+                  "paused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Problem",
+            "description": "Why a call would not be made now, as this server knows it without calling: not_set_up (no key), stopped (the provider refused the key or account), quota (it said its limit is reached), paused (it kept failing). Null when none is known"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "state",
+          "snapshot",
+          "fetched_at",
+          "stale",
+          "refreshable",
+          "budget_exhausted_until",
+          "provider_problem"
+        ],
+        "title": "FlightStatusView",
+        "description": "The cached status of one flight leg, read at once: reading never waits on the provider."
       },
       "GenerationResult": {
         "properties": {

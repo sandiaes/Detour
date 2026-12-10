@@ -304,10 +304,12 @@ bucket that only the backend reads, with the same two variables as photos.
    The request shapes for a private bucket (`/storage/v1/object/authenticated/...`) are written from
    Supabase's Storage API and have not been tried against the live service yet.
 
-## Flight status: the aviationstack key (ADR 036, step 3)
+## Flight status: the aviationstack key (ADR 036, steps 3 and 4)
 
-The adapter (`adapters/aviationstack.py`) and its cache table (migration `0030`) are built; **no
-endpoint or poller calls it yet** (steps 4 and 5), so setting the key now changes nothing visible.
+The adapter (`adapters/aviationstack.py`), its cache table (migration `0030`, **which must have run
+on Supabase first**: it runs by itself when `start.sh` starts the API) and, since step 4, the two
+endpoints are built. **Only "Refresh" on a flight leg calls aviationstack** (the poller is step 5),
+and only within 6 hours of the departure, so setting the key makes no call by itself.
 
 1. Create a free aviationstack account and copy the access key from the account dashboard. The Free
    plan is 100 requests a month; the owner chose to treat Detour as personal use of it (ADR 036,
@@ -322,8 +324,14 @@ endpoint or poller calls it yet** (steps 4 and 5), so setting the key now change
    old one stops working when it is replaced, which that page does not say in so many words).
    Generate the new key in the dashboard, replace the variable on Render, and the service restarts.
    Redaction in the logs is a second line of defence, not a reason to be careless with the key.
-4. Check: nothing yet. After step 4, a flight leg's status screen reads "Flight status is not set
-   up" without the key, and a status with it.
+4. Check (step 4): without the key a flight's status in the app reads "Flight status is not set up on
+   this server." With it, a flight within 6 hours of its departure shows **Refresh**; one press makes
+   one call, counted in `app.provider_usage` (`provider = 'aviationstack'`), and the status appears
+   with "updated 14:32 · aviationstack". Do not press it more than you need: the Free plan has
+   100 calls, and the app stops at 95, or 100 for a refresh. **The first real answer settles the
+   open points of ADR 036** (which clock the times are on, whether `dep_iata` narrows the answer, what
+   an empty answer looks like); record what you see in the ADR without pasting the response (the
+   agreement forbids publishing test results).
 
 ## Deploying place names (ADR 025)
 
