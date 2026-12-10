@@ -22,6 +22,7 @@ from detour_api.adapters.photon import PhotonClient
 from detour_api.adapters.valhalla import ValhallaClient
 from detour_api.db import make_engine
 from detour_api.errors import install_handlers
+from detour_api.flights.background import INTERVAL_SECONDS, FlightPoller
 from detour_api.images.store import ImageStore, make_file_store, make_store
 from detour_api.logging import configure_logging, get_logger
 from detour_api.routers import (
@@ -62,6 +63,8 @@ def create_app(
     clock: Callable[[], datetime] | None = None,
     image_store: ImageStore | None = None,
     file_store: ImageStore | None = None,
+    flight_poller: bool | None = None,
+    flight_poller_interval: float = INTERVAL_SECONDS,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -92,7 +95,23 @@ def create_app(
             environment=settings.environment,
             database="configured" if url else "not_configured",
         )
+        # The flight poller (ADR 037): only with a database, a key and the switch on, and never in
+        # tests unless the test asks for it (``flight_poller=True``).
+        wanted = (
+            flight_poller
+            if flight_poller is not None
+            else settings.flight_poller_enabled and settings.environment != "test"
+        )
+        poller: FlightPoller | None = None
+        if wanted and app.state.engine is not None and app.state.aviationstack.enabled:
+            poller = FlightPoller(
+                app.state.engine, app.state.aviationstack, now, interval=flight_poller_interval
+            )
+            poller.start()
+        app.state.flight_poller = poller
         yield
+        if poller is not None:
+            await poller.stop()
         if app.state.engine is not None:
             app.state.engine.dispose()
 
@@ -118,6 +137,7 @@ def create_app(
         settings, None, aviationstack_transport, utcnow=now
     )
     app.state.clock = now
+    app.state.flight_poller = None
     app.state.travel_time = TravelTimeService(settings, None, ValhallaClient(settings, None))
     install_handlers(app)
 

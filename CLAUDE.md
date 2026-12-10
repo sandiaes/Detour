@@ -10,8 +10,17 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are decided; steps 1 to 4 are built** (2026-12-09, owner request; plan in
-`docs/briefs/plan-flight-status-aviationstack.md`). **Step 4 (flight status on read, no push) is built, 2026-12-10, awaiting
+**Flights, check-in reminders and flight status are decided; steps 1 to 5 are built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`). **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
+acceptance, tests only; no call was ever made to aviationstack; migration `0031` not yet run in production** (ADR 037 "Step 5 as
+built"): `flights/background.py`, an asyncio task started in `lifespan` when a key is set (`DETOUR_FLIGHT_POLLER_ENABLED`, never
+in tests unless asked), one run a minute under `pg_try_advisory_lock` (a second run returns at once), at most one call a run;
+the due flights are worked out from the legs of active trips; the schedule (`flights/schedule.py`) is ADR 036's six checks, each
+satisfied by any answer at or after it (so a pause costs one call, a refresh counts, a delay moves the checks still to come), at
+most six scheduled calls a flight (`polls`), one attempt per check (`last_attempt_at`, `result = 'pending'`), nothing after
+cancelled or landed or 6 h past the last check; change detection (`flights/changes.py`) against the flight's earlier events,
+written to `app.flight_event` with `alert = false` for a moment already past and for departed and landed (`flights/tracking.py`,
+shared with "Refresh now"); retention enforced each run. Nothing is sent to a phone. **Step 6 (push through FCM) is next.** **Step 4 (flight status on read, no push) is built, 2026-12-10, awaiting
 acceptance, tests only; no call was ever made to aviationstack and nothing was checked on a device** (ADR 036 "Step 4 as built"):
 `GET /v1/trips/{id}/flights/{item_id}/status` answers from the cache at once (state, the snapshot, `fetched_at`, `stale`,
 `refreshable`, `budget_exhausted_until`, `provider_problem`) and never calls the provider; `POST .../status/refresh` makes one call
@@ -20,7 +29,7 @@ within 6 h either side of the departure, with the cache older than 15 min and th
 flight, a status chip, terminal and gate, the delay, "updated 14:32 · aviationstack", Refresh, the pause "until <date>" and the
 provider that is down (`components/plan/FlightStatus.tsx`, `domain/flightStatus.ts`); every value the provider left out reads "not
 known yet", and its clock times are not shown (the time basis is unsettled); aviationstack is credited under More while it is on.
-No migration. **Step 5 (the poller) is next.** **Step 3 (the aviationstack adapter, cache and budget) is built, 2026-12-10,
+No migration. **Step 3 (the aviationstack adapter, cache and budget) is built, 2026-12-10,
 awaiting acceptance, tests only** (ADR 036 "Step 3 as built"):
 `adapters/aviationstack.py` (a strict `FlightStatus` parser tested on the documentation's example and hand-made variants, a client
 with a timeout, one call at a time, 60 s apart, a circuit breaker and the error handling of ADR 036 decision 10),
@@ -41,7 +50,7 @@ object (airline code, number, airports, time zones: format checks only), the ser
 arithmetic), a flight's end on the plan is its arrival clock in the arrival zone, `GET /v1/timezones/suggest`, trip
 file version 3 (the app's `.detour` wrapper too), and the app's Flight mode in Add transport with the plane icon and the
 row "Flight TP 1234 · LIS → FCO · 10:05 to 13:55 Rome time". **Not built:** the Home airport setting under More (for now
-`LIS` is a constant), the poller and push (steps 5 and 6). ADR 035 (**accepted**, with a "Step 1 as built" section naming the choices where the plan's
+`LIS` is a constant) and push (step 6). ADR 035 (**accepted**, with a "Step 1 as built" section naming the choices where the plan's
 field names differ): a check-in reminder on the phone **on by default at 48 h**, typed airport codes with **Lisbon Humberto
 Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification permission. ADR 036, **accepted**: aviationstack's
 Free plan for status, treated by the owner as personal use (the APILayer SaaS agreement's "testing and evaluation" wording is

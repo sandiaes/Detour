@@ -1,4 +1,4 @@
-"""Flight status on read (ADR 036, step 4): pull, no push, no poller.
+"""Flight status on read (ADR 036, step 4): pull, no push. The poller is ``background.py``.
 
 * :func:`load_leg` finds a flight leg of a trip the caller is a member of.
 * :func:`read_status` answers from the cache and never calls the provider: it makes one database
@@ -14,8 +14,7 @@ refresh, so the button and the endpoint never disagree.
 
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 import structlog
 from sqlalchemy import Connection, Engine, text
@@ -29,8 +28,9 @@ from detour_api.adapters.aviationstack import (
 )
 from detour_api.adapters.budget import window_resume_date
 from detour_api.errors import ApiError, invalid, not_found
-from detour_api.flights import status_cache
+from detour_api.flights import status_cache, tracking
 from detour_api.flights import times as flight_times
+from detour_api.flights.tracking import FlightLeg
 from detour_api.models.flights import FlightStatusView
 from detour_api.models.trips import TransportInfo
 from detour_api.repo import trips
@@ -45,26 +45,11 @@ REFRESH_WINDOW = timedelta(hours=6)
 # A cached answer younger than this is shown as it is: asking again would only spend the budget.
 MIN_REFRESH_AGE = timedelta(minutes=15)
 # ADR 036, decision 11: a value this long past the check that should have replaced it is "last
-# known", not "updated". The poller (step 5) sets ``next_check_at``; until then nothing is stale.
+# known", not "updated". The poller (step 5) and a refresh set ``next_check_at`` from the schedule.
 STALE_AFTER = timedelta(minutes=30)
 # How long a second phone waits for the first one's call to finish (the provider's timeout is 8 s).
 LOCK_WAIT = "12s"
 _LOCK_NOT_AVAILABLE = "55P03"
-
-
-@dataclass(frozen=True)
-class FlightLeg:
-    """What status needs of a flight leg: its identity (the cache key) and its own departure."""
-
-    item_id: uuid.UUID
-    carrier: str
-    number: str
-    departure_date: date  # the local date of the departure: the day the leg sits on
-    from_airport: str | None
-    start_time: time | None
-    departure_tz: str | None
-    departure_at: datetime | None  # a UTC instant, worked out with zoneinfo; None if unknown
-    arrival_at: datetime | None
 
 
 def load_leg(
@@ -105,6 +90,7 @@ def load_leg(
         departure_tz=flight.departure_tz,
         departure_at=flight.departure_at,
         arrival_at=flight.arrival_at,
+        arrival_tz=flight.arrival_tz,
     )
 
 
@@ -258,16 +244,10 @@ def refresh_status(
         except ProviderUnavailable as exc:
             raise _unavailable(exc.reason, exc.retry_after) from None
         fetched_at = status.fetched_at if status is not None else clock()
-        status_cache.put(
-            engine,
-            leg.carrier,
-            leg.number,
-            leg.departure_date,
-            status,
-            fetched_at=fetched_at,
-            # The poller (step 5) owns the schedule; a refresh leaves it as it was.
-            next_check_at=None if cached is None else cached.next_check_at,
-            retain=status_cache.retain_until(leg.departure_date, status, leg.arrival_at),
+        # The same storage as the poller's: the answer satisfies the checks it overtakes (the
+        # next one is planned from it), and its changes are recorded as events (ADR 037).
+        stored = tracking.store_answer(
+            engine, leg, status, fetched_at=fetched_at, now=clock(), polled=False
         )
-        log.info("flight_status_refreshed", found=status is not None)
+        log.info("flight_status_refreshed", found=status is not None, events=stored.events)
     return read_status(engine, settings, client, leg, clock())

@@ -308,8 +308,13 @@ bucket that only the backend reads, with the same two variables as photos.
 
 The adapter (`adapters/aviationstack.py`), its cache table (migration `0030`, **which must have run
 on Supabase first**: it runs by itself when `start.sh` starts the API) and, since step 4, the two
-endpoints are built. **Only "Refresh" on a flight leg calls aviationstack** (the poller is step 5),
-and only within 6 hours of the departure, so setting the key makes no call by itself.
+endpoints are built. Since step 5 (ADR 037, migration `0031`), **setting the key also starts the
+flight poller** inside the API: it calls aviationstack by itself for flights of trips that are not
+past, from 3 hours before a departure until after the arrival (at most six calls a flight, one a
+minute, within the budget). It runs only while the API is awake, so it **relies on the UptimeRobot
+monitor** of "Keeping it awake"; if the service sleeps or restarts, the poller catches up with one
+call per flight when it wakes. `DETOUR_FLIGHT_POLLER_ENABLED=false` stops the poller and keeps
+"Refresh". Nothing else is needed: no cron, no second service, no secret.
 
 1. Create a free aviationstack account and copy the access key from the account dashboard. The Free
    plan is 100 requests a month; the owner chose to treat Detour as personal use of it (ADR 036,

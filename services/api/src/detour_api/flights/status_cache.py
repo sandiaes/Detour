@@ -4,7 +4,9 @@ One row per flight: the key is (airline code, number, the flight's local departu
 many trips or people hold it, so a partner's copy of the same flight costs no call. A row holds
 the parsed :class:`FlightStatus` (never the raw response), or records that the provider did not
 have the flight yet (``None``), together with when it was fetched, when the poller should look
-again (``next_check_at``, ADR 037) and when the row is deleted (``retain_until``).
+again (``next_check_at``, ADR 037) and when the row is deleted (``retain_until``). A ``pending``
+row (migration ``0031``) is the poller's note of a failed call for a flight never answered: it
+reads as nothing cached.
 
 Reading never calls the provider. The table has no foreign key into ``geo`` or into a trip.
 """
@@ -51,6 +53,8 @@ def get(engine: Engine, carrier: str, number: str, departure_date: date) -> Cach
             text(
                 "SELECT snapshot, fetched_at, next_check_at, retain_until FROM app.flight_status"
                 " WHERE carrier = :c AND number = :n AND departure_date = :d"
+                # A pending row is a call that failed before any answer: nothing is known yet.
+                " AND result <> 'pending'"
             ),
             {"c": carrier, "n": number, "d": departure_date},
         ).first()

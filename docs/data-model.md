@@ -438,6 +438,20 @@ response, no live position, no aircraft**) or `not_yet_available` (the call foun
 It is user-facing provider data, so it is in `app`, with no foreign key into `geo` or into a trip
 (rows leave by retention, not by cascade), and it is in the daily encrypted backup.
 
+Migration `0031` (ADR 037, step 5) adds the poller's bookkeeping: `polls` (scheduled calls made for
+the flight, at most six), `last_attempt_at` (the last call, answered or not) and `result =
+'pending'` (a call failed before any answer was stored; no `fetched_at`, read as never fetched).
+`next_check_at` is set by every answer, the poller's or a refresh's. The poller deletes a row past
+`retain_until`, or as soon as no flight leg of any trip names its flight and date.
+
+### 3.6b `app.flight_event` (migration `0031`, ADR 037)
+What changed in a flight, as the poller or a refresh saw it: `kind` (`gate_assigned`,
+`gate_changed`, `delay_changed`, `cancelled`, `diverted`, `departed`, `landed`), `value` (the new
+gate, or the delay in minutes), `previous`, `terminal`, `observed_at` (the snapshot's
+`fetched_at`), `detected_at` and `alert` (false: recorded and never sent, because the moment had
+passed, or for departed and landed). Unique per flight, kind and snapshot; the foreign key to
+`app.flight_status` cascades, so events leave with their flight. Push (step 6) sends the alerts.
+
 ### 3.7 `app.change_set` and `app.itinerary_version` (Phase 7, ADR 018)
 
 | `change_set` | Notes |

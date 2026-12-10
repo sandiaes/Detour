@@ -3,7 +3,8 @@
 - **Status:** **Proposed** on 2026-12-09 (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
   step 0). Nothing is built. The owner answered the questions on 2026-12-09 as recommended (see
-  "Owner decisions"). **Accepted** on 2026-12-09, with ADR 036.
+  "Owner decisions"). **Accepted** on 2026-12-09, with ADR 036. **Step 5 (the poller and change
+  detection) built on 2026-12-10**, tests only: see "Step 5 as built". Push (step 6) is not built.
 - **Date:** 2026-12-09
 - **Verification:** ✅ Expo's push pages and Firebase's pages on FCM were read on 2026-12-09.
   `firebase.google.com` was first refused by this environment's network; the owner allowed it the
@@ -255,6 +256,79 @@ Each Firebase page shows "Last updated 2026-12-09 UTC".
    send-once, token removal on "unregistered", the templates, the APK workflow change.
 3. **Review** (step 7): secrets, redaction, authorisation, what leaves the server, workflows that
    must never print the Firebase file.
+
+## Step 5 as built (2026-12-10)
+
+Built, **tests only**: the poller and change detection (`flights/background.py`,
+`flights/schedule.py`, `flights/changes.py`, `flights/tracking.py`) and migration `0031`. **No call
+was ever made to aviationstack** (a `MockTransport` serves records built from the documentation's
+example), nothing was run on Render, and migration `0031` has not run in production. Nothing is
+sent to a phone: `app.flight_event` holds the alerts for step 6. Choices the build made where this
+ADR, ADR 036 or the plan left a detail open (the owner may change any):
+
+1. **The task.** `FlightPoller` is started in `lifespan` when there is a database, a key
+   (`AviationstackClient.enabled`) and `DETOUR_FLIGHT_POLLER_ENABLED` is true (the default). It
+   runs once at start, then every 60 s, each run in a worker thread (`asyncio.to_thread`), and on
+   shutdown it waits up to 20 s for the run in progress, then cancels. It never starts in tests
+   unless a test asks (`create_app(flight_poller=True)`). A run that raises is logged by class only
+   and the task carries on.
+2. **The lock.** `pg_try_advisory_lock(37037037)` on a connection of its own in autocommit mode
+   (no transaction left open while the provider is asked), released at the end of the run. A
+   second run, in this process or another, gets `None` at once and makes no call.
+3. **Which flights.** There is no row to pick until a flight was first asked about, so the run does
+   not read `next_check_at`; it works the due flights out from the legs each time: every flight
+   leg of a trip whose status is `active`, on a local date from two days before to one day after
+   today (UTC), with an airline code, a number, a start time and a departure zone. A flight held
+   by several legs (the partner's trip) is one flight, timed by the earliest of them. A leg with no
+   start time or no departure zone has no moments and is never polled (Refresh refuses it too,
+   `no_departure`). The due flights are sorted by their oldest check, ties by key, and **one** is
+   asked per run.
+4. **The schedule** (`flights/schedule.py`) is ADR 036's six checks, computed from the expected
+   departure and arrival: the provider's actual or estimated times when the time basis is known
+   (ADR 036 decision 12), else the leg's own times moved by the provider's delay in minutes, else
+   the leg's. **A check is satisfied by any answer at or after its moment**, whoever asked: the
+   next check is the first moment later than the last time the flight was asked about. So:
+   - overdue checks after a pause cost **one** call, and the next check is planned from then;
+   - a "Refresh now" satisfies the checks it overtakes (it now writes `next_check_at` too);
+   - a delay moves the checks still to come: a flight 20 minutes late is looked at again 40 and 10
+     minutes before its new departure;
+   - **at most six scheduled calls a flight** (`app.flight_status.polls`), however its estimates
+     move, which is what ADR 036 counted the budget on; refreshes are not counted there;
+   - nothing more after `cancelled` or `landed` (ADR 036 decision 8);
+   - a flight whose last check is more than 6 hours past is history and is not caught up.
+5. **One attempt per check** (ADR 036 decision 9). A call that was made and got no answer (timeout,
+   network, an HTTP error, an unreadable body, the provider's quota, rate-limit or credential
+   errors) is recorded with `last_attempt_at` and counts as one of the six: the check is spent and
+   the next is planned. A row that never had an answer is `result = 'pending'` (no `fetched_at`),
+   and reads as "never fetched". A refusal before any call (the pacing, the breaker, another call
+   in flight, the budget) changes nothing, and the check stays due. Before asking, the run checks
+   `problem()` (no key, a stopped key, the quota, the breaker) and makes no call then.
+6. **Change detection** compares the snapshot with the flight's **earlier events**, not with the
+   previous snapshot: the last gate recorded, the last delay recorded (0 at the start) and the
+   statuses already seen. A gate missing from one answer and back in the next is not news; a delay
+   that creeps up 10 minutes at a time is recorded once it is 15 minutes from the last one.
+   `departed` (status `active`) and `landed` are written with `alert = false` (owner decision 2);
+   the plan's text listed them among the events. "Left" for decision 3 is: the provider says
+   `active`, `landed` or `diverted`, or the expected departure has come. A cancellation or diversion
+   seen more than 12 hours after the scheduled departure is recorded without an alert (decision 9's
+   expiry). "Refresh now" goes through the same code, so a gate first seen by a refresh is not
+   "assigned" again by the poller.
+7. **`app.flight_event` is unique on (flight, kind, snapshot time)**, not on (flight, kind, value)
+   as decision 5 says: with the value in the key, a gate that goes D11, D14 and back to D11, or a
+   delay that comes back to 35 after being cut, would never be recorded the second time. Storing
+   the same snapshot twice writes nothing twice; the memory of decision 4 keeps a repeated answer
+   from writing a new event. Columns: kind, value (new gate, or delay in minutes), previous,
+   terminal (for the gate texts), `observed_at` (the snapshot's `fetched_at`), `detected_at`,
+   `alert`. It cascades from its `app.flight_status` row. `app.flight_alert_delivery` is step 6.
+8. **Retention, now enforced.** Each run deletes the rows past `retain_until` (7 days after the
+   arrival) and the rows no leg of any trip refers to any more (ADR 036 decision 7), with their
+   events.
+9. **Logs.** The run logs only counts and the outcome (`flight_poller_checked`, `_unavailable`,
+   `_budget_exhausted`, `_failed` with the error's class): no flight code, no trip, nothing the
+   provider wrote.
+10. **The budget stop** is the adapter's (95 in any 31 days for the poller, 20 a day): a run that
+    meets it makes no call and reports `budget`, the flight stays due, and "Refresh now" still has
+    its five.
 
 ## Alternatives
 

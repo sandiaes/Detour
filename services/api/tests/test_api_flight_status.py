@@ -267,7 +267,12 @@ def test_the_cache_row_is_kept_until_a_week_after_the_arrival(fs: StatusEnv) -> 
         "SELECT carrier, number, departure_date, result, retain_until, next_check_at"
         " FROM app.flight_status",
     )
-    assert rows == [("TP", "1234", date(2027, 1, 15), "found", ARRIVAL + timedelta(days=7), None)]
+    # Fetched an hour before departure, the answer says the flight leaves at 10:40 (35 minutes
+    # late), so the checks move with it: the next is 90 minutes before 10:40 (ADR 036 decision 8).
+    next_check = DEPARTURE + timedelta(minutes=35) - timedelta(minutes=90)
+    assert rows == [
+        ("TP", "1234", date(2027, 1, 15), "found", ARRIVAL + timedelta(days=7), next_check)
+    ]
 
 
 def test_a_flight_the_provider_does_not_have_yet_is_remembered_as_such(fs: StatusEnv) -> None:
