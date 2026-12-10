@@ -30,6 +30,14 @@ export function formatClock(time: string | null | undefined): string | null {
   return time.slice(0, 5);
 }
 
+/** The clock of an instant (an ISO 8601 time with its offset) on this phone, "14:32". The phone's
+ * own clock is the one the traveller reads; no other time zone is worked out here. */
+export function formatInstantClock(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+}
+
 export function parseIsoDate(iso: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return null;

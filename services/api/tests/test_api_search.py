@@ -246,6 +246,8 @@ def test_regions_and_attributions(api_env: ApiEnv) -> None:
     assert by_name["OpenStreetMap"]["licence"] == "ODbL-1.0"
     assert by_name["GeoNames"]["licence"] == "CC-BY-4.0"
     assert any(c["applies_to"] == "The map" for c in credits)
+    # Flight status is not in use without a key (the default here), so it is not credited.
+    assert "Flight status" not in by_name
 
 
 def test_place_search_matches_the_english_name_and_the_original(api_env: ApiEnv) -> None:

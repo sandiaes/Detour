@@ -120,9 +120,23 @@ def remove_region(session: SessionDep, settings: SettingsDep, region_id: str) ->
     "/attributions",
     summary="Credits the app must show for the data in use (OpenStreetMap, GeoNames, map tiles).",
 )
-def list_attributions(db: DatabaseDep, settings: SettingsDep) -> list[AttributionEntry]:
+def list_attributions(
+    request: Request, db: DatabaseDep, settings: SettingsDep
+) -> list[AttributionEntry]:
     with db.tx() as conn:
         entries = geo.licences(conn)
+    if request.app.state.aviationstack.enabled:
+        # No attribution is required by the terms read (ADR 036, decision 17), but every value
+        # says where it came from, so the source is credited here too, while it is in use.
+        entries.append(
+            AttributionEntry(
+                name="Flight status",
+                text="Flight status from aviationstack",
+                url="https://aviationstack.com",
+                licence=None,
+                applies_to="The status of your flights",
+            )
+        )
     entries += [
         AttributionEntry(
             name="Map tiles",

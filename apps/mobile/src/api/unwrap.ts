@@ -95,6 +95,13 @@ const MESSAGES: Record<string, string> = {
     "Someone else changed this trip after you opened it, so your change was not saved. Try again.",
   not_trip_owner: "Only the person who created this trip can delete it.",
   device_removed: "This phone was removed from your phones. Restart the app to start again.",
+  // Flight status (ADR 036). A Refresh names its reason (domain/flightStatus.ts); these are the
+  // general words for the codes.
+  flight_status_unavailable:
+    "Flight status is not available right now. Try again in a few minutes.",
+  flight_budget_exhausted: "Flight updates are paused: monthly limit reached.",
+  refresh_not_allowed: "Flight status can be refreshed only within 6 hours of the departure.",
+  flight_incomplete: "Add the airline code and the flight number to see this flight's status.",
 };
 
 /** Each reason a plan cannot be made (`planning_impossible` carries them as `issues`). */

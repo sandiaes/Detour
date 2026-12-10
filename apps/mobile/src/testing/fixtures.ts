@@ -3,6 +3,8 @@ import type {
   ArchiveInfo,
   ChangeSet,
   DestinationResult,
+  FlightStatus,
+  FlightStatusView,
   Item,
   Itinerary,
   ItinerarySummary,
@@ -645,4 +647,39 @@ export function makeFlight(
       },
     },
   );
+}
+
+/** When the fake provider was last asked: 14:32 on the phone's own clock, whatever zone that is. */
+export const STATUS_FETCHED_AT = new Date(2027, 0, 15, 14, 32).toISOString();
+
+/** The server's cached status of a flight (ADR 036, step 4): scheduled, terminal 2, gate D11, 35
+ * minutes late, read from aviationstack at 14:32. `snapshot` overrides the parts of the snapshot;
+ * `null` is a status the provider did not have. */
+export function makeFlightStatus(
+  over: Partial<FlightStatusView> = {},
+  snapshot: Partial<FlightStatus> | null = {},
+): FlightStatusView {
+  const found = snapshot !== null;
+  return {
+    item_id: "fl1",
+    state: found ? "found" : "not_yet_available",
+    snapshot: found
+      ? {
+          status: "scheduled",
+          departure: { terminal: "2", gate: "D11", delay_minutes: 35 },
+          arrival: { terminal: null, gate: null, baggage: null },
+          time_basis: "local",
+          fetched_at: STATUS_FETCHED_AT,
+          source: "aviationstack",
+          ...snapshot,
+        }
+      : null,
+    fetched_at: STATUS_FETCHED_AT,
+    source: "aviationstack",
+    stale: false,
+    refreshable: false,
+    budget_exhausted_until: null,
+    provider_problem: null,
+    ...over,
+  } as FlightStatusView;
 }

@@ -443,6 +443,24 @@ class AviationstackClient:
         self._breaker.record_failure()
         raise ProviderUnavailable("bad_response")
 
+    def problem(self) -> Literal["not_set_up", "stopped", "quota", "paused"] | None:
+        """Why a call would not be made right now, from what this process already knows, or
+        ``None`` if one could be tried. It makes no call and touches no counter, so a read of a
+        trip can show "Flight status is not available right now" without waiting on the provider
+        (ADR 036, decision 11). Like the state it reads, it is per process and a restart clears it:
+        ``not_set_up`` (no key, or switched off), ``stopped`` (the provider refused the key or the
+        account), ``quota`` (it said its limit is reached), ``paused`` (the circuit breaker is
+        open after failures)."""
+        if not self.enabled:
+            return "not_set_up"
+        if self._stopped_by is not None:
+            return "stopped"
+        if self._now() < self._quota_until:
+            return "quota"
+        if self._breaker.state == "open":
+            return "paused"
+        return None
+
     # -- one call --------------------------------------------------------------------------------
 
     def _call(

@@ -439,6 +439,8 @@ export function TripOverviewScreen({
           )
         }
         onShowList={() => setSection("overview")}
+        // A past trip is over: its flights have no status to ask for (ADR 036).
+        tripId={readOnly ? undefined : tripId}
       />
     ) : null;
 

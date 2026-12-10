@@ -43,6 +43,7 @@ import {
 } from "../../domain/transport";
 import { EmptyState, FocusPressable, Icon, KindIcon, StopMark } from "../ds";
 import { OfflineMap } from "../OfflineMap";
+import { FlightStatusBlock, hasStatus } from "./FlightStatus";
 import { ItineraryMap } from "../ItineraryMap";
 
 // One day of a plan (ADR 021, step 3): a day selector, the day's stops in time order, and the map.
@@ -433,6 +434,7 @@ export function DayPlanList({
   onSelect,
   onDetails,
   onRowLayout,
+  tripId,
 }: {
   day: Day;
   previousDay?: Day;
@@ -441,6 +443,8 @@ export function DayPlanList({
   onDetails?: (item: Item) => void;
   /** Where each row sits, so a screen can scroll to the stop chosen on the map. */
   onRowLayout?: (id: string, y: number) => void;
+  /** The trip these days belong to. Given, a flight shows its status under its row (ADR 036). */
+  tripId?: string;
 }) {
   const journey = journeyLeg(day);
   const rows = useMemo(
@@ -451,11 +455,16 @@ export function DayPlanList({
   return (
     <View style={styles.list}>
       {journey ? (
-        <JourneyRow
-          day={day}
-          item={journey}
-          onOpen={onDetails ? () => onDetails(journey) : undefined}
-        />
+        <>
+          <JourneyRow
+            day={day}
+            item={journey}
+            onOpen={onDetails ? () => onDetails(journey) : undefined}
+          />
+          {tripId && hasStatus(journey, day) ? (
+            <FlightStatusBlock tripId={tripId} item={journey} />
+          ) : null}
+        </>
       ) : day.arrival ? (
         <View onLayout={(e) => onRowLayout?.(`arrival-${day.id}`, e.nativeEvent.layout.y)}>
           <ArrivalRow
@@ -482,11 +491,12 @@ export function DayPlanList({
         ) : row.kind === "free" ? (
           <FreeTimeRow key={row.key} row={row} />
         ) : row.kind === "leg" ? (
-          <LegRow
-            key={row.key}
-            item={row.item}
-            onOpen={onDetails ? () => onDetails(row.item) : undefined}
-          />
+          <View key={row.key}>
+            <LegRow item={row.item} onOpen={onDetails ? () => onDetails(row.item) : undefined} />
+            {tripId && hasStatus(row.item, day) ? (
+              <FlightStatusBlock tripId={tripId} item={row.item} />
+            ) : null}
+          </View>
         ) : (
           <TransferRow key={row.key} row={row} />
         ),
@@ -517,6 +527,7 @@ export function PlanDayView({
   header,
   embedded = false,
   stays,
+  tripId,
 }: {
   days: Day[];
   dayIndex: number;
@@ -534,6 +545,8 @@ export function PlanDayView({
   embedded?: boolean;
   /** The trip's stays, for the map mark of a day whose plan has no morning leg yet. */
   stays?: Stay[];
+  /** Given, a flight shows its status under its row (ADR 036). Left out for a preview. */
+  tripId?: string;
 }) {
   const sorted = useMemo(() => [...days].sort((a, b) => a.day_index - b.day_index), [days]);
   const position = Math.max(
@@ -575,6 +588,7 @@ export function PlanDayView({
       onSelect={select}
       onDetails={onDetails}
       onRowLayout={(id, y) => rowY.current.set(id, y)}
+      tripId={tripId}
     />
   );
   const strip = <DayStrip days={sorted} value={day.day_index} onChange={onDayChange} />;

@@ -12,6 +12,7 @@ import {
   makeArchivedVisits,
   makeDestination,
   makeFlight,
+  makeFlightStatus,
   makeItinerary,
   makePastTrip,
   makePlaceSuggestions,
@@ -473,6 +474,65 @@ test("a flight in the day list is one button with its whole line as its name", a
   expect(row.props.accessibilityLabel).toMatch(
     /^Flight TP 1234 from Lisbon \(LIS\) to Rome \(FCO\)\. 2 h 50 min\. 21:00 to 23:50 Rome time\./,
   );
+  checkControls();
+});
+
+async function showFlightStatus(status: ReturnType<typeof makeFlightStatus>) {
+  const plan = makeItinerary("essentials");
+  plan.days[0]!.items.push(makeFlight({ day_id: plan.days[0]!.id, position: 6 }));
+  await render(
+    <Harness
+      client={createFakeClient({
+        "GET /v1/trips": () => [makeTrip({ selected_itinerary_id: ESSENTIALS_ID })],
+        "GET /v1/itineraries/{itinerary_id}": () => plan,
+        "GET /v1/attributions": () => [],
+        "GET /v1/trips/{trip_id}/flights/{item_id}/status": () => status,
+      } as never)}
+      cache={createMemoryStore()}
+      initial={{
+        name: "itinerary",
+        tripId: TRIP_ID,
+        itineraryId: ESSENTIALS_ID,
+        view: "days",
+        day: 1,
+      }}
+    >
+      <AppContent />
+    </Harness>,
+  );
+  return screen.findByTestId("flight-status-values-fl1");
+}
+
+test("a flight's status is one spoken sentence, and Refresh is a named button of 48 dp", async () => {
+  const values = await showFlightStatus(makeFlightStatus({ refreshable: true }));
+  expect(values.props.accessible).toBe(true);
+  expect(values.props.accessibilityLabel).toBe(
+    "Flight status: Scheduled. Departure Terminal 2 · Gate D11. Delay: +35 min. Updated 14:32 · aviationstack.",
+  );
+  const refresh = await screen.findByRole("button", { name: "Refresh flight status" });
+  expect(refresh.props.accessibilityHint).toBe("Asks aviationstack once for this flight");
+  expect(touchHeight(refresh)).toBeGreaterThanOrEqual(48);
+  checkControls();
+});
+
+test("a flight's status with the budget spent or the provider down: every control is still named", async () => {
+  const values = await showFlightStatus(
+    makeFlightStatus({
+      refreshable: false,
+      budget_exhausted_until: "2027-01-03",
+      provider_problem: "paused",
+      stale: true,
+    }),
+  );
+  expect(values.props.accessibilityLabel).toContain("Last known 14:32 · aviationstack.");
+  // Both messages are plain text beside the status, read on their own by a screen reader.
+  expect(
+    screen.getByText("Flight updates paused until Sun 3 Jan: monthly limit reached."),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByText("Flight status is not available right now: aviationstack is not answering."),
+  ).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Refresh flight status" })).toBeNull();
   checkControls();
 });
 
