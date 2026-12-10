@@ -3,6 +3,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 
 import {
   ArchiveError,
+  FORMAT_VERSION,
   MAX_ARCHIVE_BYTES,
   buildArchive,
   describeFile,
@@ -96,8 +97,18 @@ test.each([
 });
 
 test("a newer format is refused with a request to update", () => {
-  const bytes = zipSync({ "trip.json": strToU8(JSON.stringify(file([], { format_version: 3 }))) });
+  const bytes = zipSync({ "trip.json": strToU8(JSON.stringify(file([], { format_version: 4 }))) });
   expect(() => readArchive(bytes)).toThrow(/newer version of Detour/);
+});
+
+test("versions 1, 2 and 3 open: version 3 carries flights (ADR 035)", () => {
+  for (const format_version of [1, 2, 3]) {
+    const bytes = zipSync({
+      "trip.json": strToU8(JSON.stringify(file([], { format_version }))),
+    });
+    expect(readArchive(bytes).file.format_version).toBe(format_version);
+  }
+  expect(FORMAT_VERSION).toBe(3);
 });
 
 test("a file over 50 MB is refused before it is unpacked", () => {

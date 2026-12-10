@@ -1,8 +1,11 @@
 import type { Day, Item } from "@detour/shared";
 
-import { makeItinerary, makeLeg } from "../testing/fixtures";
+import { makeFlight, makeItinerary, makeLeg } from "../testing/fixtures";
 import { buildDayRows, dayTotals } from "./itinerary";
 import {
+  MODE_ICON,
+  MODE_LABEL,
+  TRANSPORT_MODES,
   journeyLeg,
   legClash,
   legLine,
@@ -144,4 +147,71 @@ test("moving the later stops past midnight is refused", () => {
 test("a leg with no time, or of unknown length at a free moment, clashes with nothing", () => {
   expect(legClash(day1(), 2, { start: null, minutes: 60 })).toEqual({ kind: "none" });
   expect(legClash(day1(), 2, { start: "11:10", minutes: null })).toEqual({ kind: "none" });
+});
+
+// ---- flights (ADR 035) --------------------------------------------------------------------------
+
+test("a flight reads as its number, its airports and its times in the arrival zone", () => {
+  const flight = makeFlight(
+    { start_time: "10:05:00", end_time: "13:55:00" },
+    { arrival_time: "13:55:00" },
+  );
+  expect(legLine(flight)).toBe("Flight TP 1234 · LIS → FCO · 10:05 to 13:55 Rome time");
+  expect(legSentence(flight)).toBe(
+    "Flight TP 1234 from Lisbon (LIS) to Rome (FCO). 2 h 50 min. 10:05 to 13:55 Rome time. " +
+      "Entered by you.",
+  );
+  expect(legTimes(flight)).toBe("10:05 to 13:55 Rome time");
+});
+
+test("a flight that lands on another local date says so, and has no end", () => {
+  const night = makeFlight(
+    { start_time: "23:00:00", end_time: null, duration_minutes: 180 },
+    { arrival_time: "03:00:00", arrival_date: "2027-05-02" },
+  );
+  expect(legLine(night)).toBe(
+    "Flight TP 1234 · LIS → FCO · 23:00, arrives 03:00 on Sun 2 May, local time",
+  );
+});
+
+test("a flight without zones says so and shows start and length", () => {
+  const plain = makeFlight(
+    { start_time: "10:05:00", end_time: "12:55:00" },
+    {
+      departure_tz: null,
+      arrival_tz: null,
+      departure_at: null,
+      arrival_at: null,
+      arrival_time: null,
+      arrival_date: null,
+    },
+  );
+  expect(legLine(plain)).toBe("Flight TP 1234 · LIS → FCO · 10:05 to 12:55 · time zones not set");
+  expect(legSentence(plain)).toContain("time zones not set.");
+});
+
+test("a flight with nothing typed is still a leg, and an unknown length is said", () => {
+  const bare = makeFlight(
+    { start_time: null, end_time: null, duration_minutes: null },
+    {
+      carrier: null,
+      number: null,
+      from_airport: null,
+      to_airport: null,
+      departure_tz: null,
+      arrival_tz: null,
+      departure_at: null,
+      arrival_at: null,
+      arrival_time: null,
+      arrival_date: null,
+    },
+  );
+  expect(legLine(bare)).toBe("Flight · time not entered");
+  expect(legSentence(bare)).toContain(
+    "Flight from Lisbon to Rome. Length not entered. Time not set.",
+  );
+  expect(legLine(makeFlight({}, { to_airport: null }))).toContain("from LIS");
+  expect(MODE_ICON.flight).toBe("flight");
+  expect(MODE_LABEL.flight).toBe("Flight");
+  expect(TRANSPORT_MODES).toContain("flight");
 });

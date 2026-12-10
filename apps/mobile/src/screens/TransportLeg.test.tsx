@@ -4,7 +4,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { AppContent } from "../App";
 import { AddToTripSheet } from "../nav/BottomNav";
 import { createFakeClient } from "../testing/fakeClient";
-import { ESSENTIALS_ID, TRIP_ID, makeItinerary, makeLeg, makeTrip } from "../testing/fixtures";
+import {
+  ESSENTIALS_ID,
+  TRIP_ID,
+  makeFlight,
+  makeItinerary,
+  makeLeg,
+  makeTrip,
+} from "../testing/fixtures";
 import { Harness } from "../testing/harness";
 
 jest.setTimeout(30_000);
@@ -335,4 +342,240 @@ test("a leg that leaves before the stop before it ends is not saved, and says wh
     await screen.findByText(/It leaves before Schönbrunn Palace ends at 11:00/),
   ).toBeOnTheScreen();
   expect(bodies).toEqual([]);
+});
+
+// ---- flights (ADR 035) --------------------------------------------------------------------------
+
+const suggest = (zone: string, name: string) => ({
+  "GET /v1/timezones/suggest": () => ({ timezone: zone, city_name: name, distance_m: 120 }),
+});
+
+const post = (bodies: Body[]) => ({
+  "POST /v1/itineraries/{itinerary_id}/days/{day_index}/items": ({ body }: { body: Body }) => {
+    bodies.push(body);
+    return makeFlight();
+  },
+});
+
+async function pickFlight() {
+  await fireEvent.press(await screen.findByTestId("leg-mode"));
+  await fireEvent.press(screen.getByTestId("leg-mode-flight"));
+}
+
+test("a flight offers its fields, starts from the home airport and is saved with its zones", async () => {
+  const bodies: Body[] = [];
+  await showForm({ day: 1 }, planWith(), {
+    ...suggest("Europe/Vienna", "Vienna"),
+    ...post(bodies),
+  });
+  expect(screen.queryByTestId("leg-carrier")).toBeNull(); // only for a flight
+  await pickFlight();
+  // Lisbon Humberto Delgado is the default airport (owner decision 2).
+  expect(screen.getByTestId("leg-from-airport")).toHaveDisplayValue("LIS");
+  expect(screen.getByTestId("leg-to-airport")).toHaveDisplayValue("");
+  await fireEvent.changeText(screen.getByTestId("leg-carrier"), "tp");
+  await fireEvent.changeText(screen.getByTestId("leg-number"), "1234");
+  await fireEvent.changeText(screen.getByTestId("leg-to-airport"), "fco");
+  expect(screen.getByTestId("leg-carrier")).toHaveDisplayValue("TP");
+  expect(screen.getByTestId("leg-to-airport")).toHaveDisplayValue("FCO");
+  // From: the home airport gives the departure zone, and says where it came from.
+  expect(await screen.findByText("Proposed from your home airport, LIS")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("leg-from"));
+  await fireEvent.press(screen.getByTestId("leg-from-type"));
+  await fireEvent.changeText(screen.getByTestId("leg-from-name"), "Lisbon");
+  await fireEvent.press(screen.getByTestId("leg-from-use"));
+  await fireEvent.press(screen.getByTestId("leg-to"));
+  await fireEvent.press(screen.getByTestId("leg-to-type"));
+  await fireEvent.changeText(screen.getByTestId("leg-to-name"), "Rome");
+  await fireEvent.press(screen.getByTestId("leg-to-use"));
+  // No proposal for the arrival of a typed place: the user picks a zone from the list.
+  expect(screen.getByTestId("leg-arr-zone")).toHaveTextContent(/Not set/);
+  await fireEvent.press(screen.getByTestId("leg-arr-zone"));
+  await fireEvent.press(screen.getByTestId("leg-arr-zone-search"));
+  await fireEvent.changeText(screen.getByTestId("leg-arr-zone-query"), "rome");
+  await fireEvent.press(screen.getByTestId("leg-arr-zone-Europe/Rome"));
+  expect(screen.getByTestId("leg-arr-zone")).toHaveTextContent(/Europe\/Rome \(Rome time\)/);
+  // The leg is entered by its arrival time: local at Rome. The server works the length out.
+  await fireEvent.changeText(screen.getByTestId("leg-start"), "21:00");
+  await fireEvent.changeText(screen.getByTestId("leg-arrival"), "23:50");
+  expect(screen.getByTestId("leg-length-said")).toHaveTextContent(/worked out from the arrival/);
+  await fireEvent.press(screen.getByTestId("leg-save"));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({
+    type: "transport",
+    start_time: "21:00:00",
+    transport: {
+      mode: "flight",
+      from_name: "Lisbon",
+      to_name: "Rome",
+      flight: {
+        carrier: "TP",
+        number: "1234",
+        from_airport: "LIS",
+        to_airport: "FCO",
+        departure_tz: "Europe/Lisbon",
+        arrival_tz: "Europe/Rome",
+        arrival_time: "23:50:00",
+      },
+    },
+  });
+  expect(bodies[0]).not.toHaveProperty("duration_minutes"); // the server's to work out
+});
+
+test("a flight entered by its length sends the length and no arrival time", async () => {
+  const bodies: Body[] = [];
+  await showForm({ day: 1 }, planWith(), {
+    ...suggest("Europe/Vienna", "Vienna"),
+    ...post(bodies),
+  });
+  await pickFlight();
+  await fireEvent.press(screen.getByTestId("leg-length-by-length"));
+  await fireEvent.press(screen.getByTestId("leg-from"));
+  await fireEvent.press(screen.getByTestId("leg-from-type"));
+  await fireEvent.changeText(screen.getByTestId("leg-from-name"), "Lisbon");
+  await fireEvent.press(screen.getByTestId("leg-from-use"));
+  await fireEvent.press(screen.getByTestId("leg-to"));
+  await fireEvent.press(screen.getByTestId("leg-to-type"));
+  await fireEvent.changeText(screen.getByTestId("leg-to-name"), "Rome");
+  await fireEvent.press(screen.getByTestId("leg-to-use"));
+  await fireEvent.changeText(screen.getByTestId("leg-start"), "21:00");
+  await fireEvent.changeText(screen.getByTestId("leg-length"), "170");
+  await fireEvent.press(screen.getByTestId("leg-save"));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({ start_time: "21:00:00", duration_minutes: 170 });
+  expect((bodies[0]!.transport as Body).flight).toMatchObject({
+    from_airport: "LIS",
+    departure_tz: "Europe/Lisbon", // the home airport, still the airport typed
+    arrival_time: null,
+  });
+});
+
+test("a zone near the place picked is proposed and says where it came from; Not set clears it", async () => {
+  await showForm({ day: 1 }, planWith(), suggest("Europe/Vienna", "Vienna"));
+  await pickFlight();
+  await fireEvent.changeText(screen.getByTestId("leg-from-airport"), "VIE");
+  await fireEvent.press(screen.getByTestId("leg-from"));
+  await fireEvent.press(screen.getByText("Belvedere"));
+  expect(await screen.findByText("Proposed from Belvedere, the place you picked")).toBeTruthy();
+  expect(screen.getByTestId("leg-dep-zone")).toHaveTextContent(/Europe\/Vienna \(Vienna time\)/);
+  await fireEvent.press(screen.getByTestId("leg-dep-zone"));
+  await fireEvent.press(screen.getByTestId("leg-dep-zone-none"));
+  expect(screen.getByTestId("leg-dep-zone")).toHaveTextContent(/Not set/);
+  expect(screen.getAllByText(/Not set: the plan shows the flight without time zones/)).toHaveLength(
+    2, // both ends: the arrival has nothing to propose from
+  );
+  expect(screen.queryByText(/Check it: it is saved/)).toBeNull();
+});
+
+test("an arrival time needs both zones, and says so", async () => {
+  await showForm({ day: 1 }, planWith());
+  await pickFlight();
+  await fireEvent.changeText(screen.getByTestId("leg-start"), "21:00");
+  await fireEvent.changeText(screen.getByTestId("leg-arrival"), "23:50");
+  expect(await screen.findByText(/set both time zones first, or enter the length/)).toBeTruthy();
+  expect(screen.getByTestId("leg-save")).toBeDisabled();
+});
+
+test("a wrong airport or airline code is named and blocks saving", async () => {
+  await showForm({ day: 1 }, planWith());
+  await pickFlight();
+  await fireEvent.changeText(screen.getByTestId("leg-carrier"), "T");
+  await fireEvent.changeText(screen.getByTestId("leg-to-airport"), "FC");
+  expect(await screen.findByText("Problem: 2 letters or digits, like TP")).toBeTruthy();
+  expect(screen.getByText("Problem: 3 letters, like FCO")).toBeTruthy();
+});
+
+test("on the trip's last day the home airport is the arrival, as a flight home", async () => {
+  await showForm({ day: 2 }, planWith());
+  await pickFlight();
+  expect(screen.getByTestId("leg-to-airport")).toHaveDisplayValue("LIS");
+  expect(screen.getByTestId("leg-from-airport")).toHaveDisplayValue("");
+});
+
+test("a saved flight is changed with its values, its zones and its arrival time", async () => {
+  const patches: Body[] = [];
+  const plan = planWith((days) => {
+    days[0]!.items.push(makeFlight({ day_id: days[0]!.id, position: 6 }));
+  });
+  await showForm({ itemId: "fl1" }, plan, {
+    "PATCH /v1/items/{item_id}": ({ body }: { body: Body }) => {
+      patches.push(body);
+      return makeFlight();
+    },
+  });
+  expect(await screen.findByText("Change transport")).toBeTruthy();
+  expect(screen.getByTestId("leg-carrier")).toHaveDisplayValue("TP");
+  expect(screen.getByTestId("leg-number")).toHaveDisplayValue("1234");
+  expect(screen.getByTestId("leg-from-airport")).toHaveDisplayValue("LIS");
+  expect(screen.getByTestId("leg-arrival")).toHaveDisplayValue("23:50");
+  expect(screen.getByTestId("leg-dep-zone")).toHaveTextContent(/Europe\/Lisbon/);
+  expect(screen.getAllByText("Chosen by you")).toHaveLength(2);
+  await fireEvent.changeText(screen.getByTestId("leg-number"), "1236");
+  await fireEvent.press(screen.getByTestId("leg-save"));
+  await waitFor(() => expect(patches).toHaveLength(1));
+  expect(patches[0]).toMatchObject({
+    start_time: "21:00:00",
+    transport: {
+      mode: "flight",
+      flight: {
+        number: "1236",
+        departure_tz: "Europe/Lisbon",
+        arrival_tz: "Europe/Rome",
+        arrival_time: "23:50:00",
+      },
+    },
+  });
+  expect(patches[0]).not.toHaveProperty("duration_minutes");
+  expect(patches[0]).not.toHaveProperty("position"); // nothing that places it changed
+});
+
+test("changing a flight to another mode drops its flight values", async () => {
+  const patches: Body[] = [];
+  const plan = planWith((days) => {
+    days[0]!.items.push(makeFlight({ day_id: days[0]!.id, position: 6 }));
+  });
+  await showForm({ itemId: "fl1" }, plan, {
+    "PATCH /v1/items/{item_id}": ({ body }: { body: Body }) => {
+      patches.push(body);
+      return makeLeg();
+    },
+  });
+  await fireEvent.press(await screen.findByTestId("leg-mode"));
+  await fireEvent.press(screen.getByTestId("leg-mode-train"));
+  expect(screen.queryByTestId("leg-carrier")).toBeNull();
+  await fireEvent.press(screen.getByTestId("leg-length-by-length"));
+  await fireEvent.changeText(screen.getByTestId("leg-length"), "170");
+  await fireEvent.press(screen.getByTestId("leg-save"));
+  await waitFor(() => expect(patches).toHaveLength(1));
+  expect((patches[0]!.transport as Body).mode).toBe("train");
+  expect(patches[0]!.transport as Body).not.toHaveProperty("flight");
+});
+
+test("the day list shows a flight as its number, airports and times in the arrival zone", async () => {
+  const plan = planWith((days) => {
+    days[0]!.items.push(makeFlight({ day_id: days[0]!.id, position: 6 }));
+  });
+  const client = createFakeClient({
+    "GET /v1/trips": () => [makeTrip({ selected_itinerary_id: ESSENTIALS_ID })],
+    "GET /v1/itineraries/{itinerary_id}": () => plan,
+  } as never);
+  await render(
+    <Harness
+      client={client}
+      initial={{
+        name: "itinerary",
+        tripId: TRIP_ID,
+        itineraryId: ESSENTIALS_ID,
+        view: "days",
+        day: 1,
+      }}
+    >
+      <AppContent />
+    </Harness>,
+  );
+  expect(await screen.findByTestId("leg-fl1")).toBeTruthy();
+  expect(screen.getByText("Flight TP 1234 · LIS → FCO · 21:00 to 23:50 Rome time")).toBeTruthy();
+  expect(
+    screen.getByLabelText(/^Flight TP 1234 from Lisbon \(LIS\) to Rome \(FCO\)\. 2 h 50 min\./),
+  ).toBeTruthy();
 });

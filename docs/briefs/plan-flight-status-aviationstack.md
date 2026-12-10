@@ -16,7 +16,9 @@ listed in ADR 036. The ADRs supersede section 2 of this plan where they differ (
 Lisbon Humberto Delgado (`LIS`) as the default airport; everything else as recommended. ADR 035 is
 accepted. The owner then chose to treat Detour as personal use of the Free plan without writing to
 apilayer, so ADRs 036 and 037 are accepted too.
-Step 1 is not to be started until the owner says so.
+**Step 1 built on 2026-12-10** at the owner's request (tests only; see "Step 1 as built" in ADR 035
+for the names and choices that differ from the step's text below, which ADR 035 supersedes). Step 2
+is not started.
 
 **What the owner asked for:** the basic flight features other trip apps have: flight status, gate
 changes, delays, cancellations and a check-in reminder. The comparison with TripIt, Lambus and the

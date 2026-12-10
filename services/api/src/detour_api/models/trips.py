@@ -5,8 +5,9 @@ import re
 import uuid
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from detour_api.models.common import Latitude, Longitude, PlaceName, StrictModel
 from detour_api.models.images import Photo
@@ -407,7 +408,7 @@ class UserPlace(BaseModel):
 
 # -- itineraries -------------------------------------------------------------------------------
 
-TransportMode = Literal["train", "bus", "metro_tram", "ferry", "taxi", "walk", "other"]
+TransportMode = Literal["train", "bus", "metro_tram", "ferry", "taxi", "walk", "flight", "other"]
 
 # How a leg's mode reads in its name ("Train to Florence"); the app has the same words.
 TRANSPORT_LABELS: dict[str, str] = {
@@ -417,8 +418,122 @@ TRANSPORT_LABELS: dict[str, str] = {
     "ferry": "Ferry",
     "taxi": "Taxi or ride",
     "walk": "Walk",
+    "flight": "Flight",
     "other": "Transport",
 }
+
+CARRIER = re.compile(r"[A-Z0-9]{2}")
+FLIGHT_NUMBER = re.compile(r"[0-9]{1,4}[A-Z]?")
+AIRPORT = re.compile(r"[A-Z]{3}")
+
+
+def _upper(value: object) -> object:
+    return value.strip().upper() if isinstance(value, str) else value
+
+
+def _is_zone(name: str) -> bool:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return False
+    return True
+
+
+class FlightInfo(StrictModel):
+    """What the user typed about a flight (ADR 035). Each value is checked for its format only:
+    nothing is looked up, so a carrier or an airport may not exist. Every field is optional: a
+    flight without a number is still a leg, it just gets no status. No airline name, seat, booking
+    reference, fare or ticket number is stored (ADR 017)."""
+
+    carrier: str | None = Field(
+        default=None, description="The airline's IATA code, 2 letters or digits (TP, U2)"
+    )
+    number: str | None = Field(
+        default=None, description="1 to 4 digits, optionally followed by one letter (1234, 86A)"
+    )
+    from_airport: str | None = Field(default=None, description="IATA code, 3 letters (LIS)")
+    to_airport: str | None = Field(default=None, description="IATA code, 3 letters (FCO)")
+    departure_tz: str | None = Field(
+        default=None, description="IANA zone of the departure airport, confirmed by the user"
+    )
+    arrival_tz: str | None = Field(
+        default=None, description="IANA zone of the arrival airport, confirmed by the user"
+    )
+    arrival_time: time | None = Field(
+        default=None,
+        description="On write: the arrival clock time at the arrival airport, used to work out the "
+        "length when duration_minutes is not sent (needs both zones). Never stored. On read: the "
+        "arrival clock in the arrival zone, worked out by the server",
+    )
+    departure_at: datetime | None = Field(
+        default=None,
+        description="Read-only, ignored on write: the departure as a UTC instant. Null when the "
+        "day's date, the start or the departure zone is missing",
+    )
+    arrival_at: datetime | None = Field(
+        default=None,
+        description="Read-only, ignored on write: the arrival as a UTC instant (the departure "
+        "plus the real length). Null when departure_at or the length is missing",
+    )
+    arrival_date: date | None = Field(
+        default=None,
+        description="Read-only, ignored on write: the arrival's local date in the arrival zone",
+    )
+
+    @field_validator("carrier", "from_airport", "to_airport", "number", mode="before")
+    @classmethod
+    def _normalise(cls, value: object) -> object:
+        value = _upper(value)
+        return None if value == "" else value
+
+    @field_validator("carrier")
+    @classmethod
+    def _carrier(cls, value: str | None) -> str | None:
+        if value is not None and not CARRIER.fullmatch(value):
+            raise ValueError("carrier is 2 letters or digits (an IATA airline code)")
+        return value
+
+    @field_validator("number")
+    @classmethod
+    def _number(cls, value: str | None) -> str | None:
+        if value is not None and not FLIGHT_NUMBER.fullmatch(value):
+            raise ValueError("number is 1 to 4 digits, optionally followed by one letter")
+        return value
+
+    @field_validator("from_airport", "to_airport")
+    @classmethod
+    def _airport(cls, value: str | None) -> str | None:
+        if value is not None and not AIRPORT.fullmatch(value):
+            raise ValueError("an airport is 3 letters (an IATA airport code)")
+        return value
+
+    @field_validator("departure_tz", "arrival_tz", mode="before")
+    @classmethod
+    def _blank_zone(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("departure_tz", "arrival_tz")
+    @classmethod
+    def _zone(cls, value: str | None) -> str | None:
+        if value is not None and not _is_zone(value):
+            raise ValueError("a time zone is an IANA name such as Europe/Lisbon")
+        return value
+
+    @model_validator(mode="after")
+    def _number_needs_carrier(self) -> Self:
+        if self.number is not None and self.carrier is None:
+            raise ValueError("a flight number needs its airline code")
+        return self
+
+    def label(self) -> str | None:
+        """ "TP 1234", or None without a carrier and a number."""
+        if self.carrier is None or self.number is None:
+            return None
+        return f"{self.carrier} {self.number}"
+
+
+# What a client never has to send: worked out on read, never stored (ADR 035 decision 3).
+_FLIGHT_READ_ONLY = ("departure_at", "arrival_at", "arrival_date", "arrival_time")
 
 
 class TransportInfo(StrictModel):
@@ -438,6 +553,10 @@ class TransportInfo(StrictModel):
         description="The journey between two cities: it covers the day's computed arrival",
     )
     note: str | None = Field(default=None, max_length=500)
+    flight: FlightInfo | None = Field(
+        default=None,
+        description="Mode flight only (ADR 035): the flight number, airports and time zones",
+    )
 
     @model_validator(mode="after")
     def _points(self) -> Self:
@@ -447,10 +566,29 @@ class TransportInfo(StrictModel):
             raise ValueError("to_lat and to_lon are given together")
         if self.note is not None and not self.note:
             self.note = None
+        if self.flight is not None and self.mode != "flight":
+            raise ValueError("not_flight: flight details are for a leg of mode flight")
         return self
 
     def display_name(self) -> str:
         return f"{TRANSPORT_LABELS[self.mode]} to {self.to_name}"[:200]
+
+    def stored(self) -> dict[str, object]:
+        """What is saved in the item's jsonb: what the user entered, without the values the server
+        works out when the plan is read."""
+        value = self.model_dump(mode="json")
+        flight = value.pop("flight")
+        if flight is not None:
+            value["flight"] = {k: v for k, v in flight.items() if k not in _FLIGHT_READ_ONLY}
+        return value
+
+    def as_entered(self) -> Self:
+        """A copy with the flight's read-only values cleared (a file or a client may carry them)."""
+        if self.flight is None:
+            return self
+        return self.model_copy(
+            update={"flight": self.flight.model_copy(update=dict.fromkeys(_FLIGHT_READ_ONLY))}
+        )
 
 
 class ItemCreate(StrictModel):

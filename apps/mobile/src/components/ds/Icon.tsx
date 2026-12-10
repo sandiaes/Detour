@@ -120,6 +120,12 @@ const SHAPES = {
       [16.5, 17.5, 1.5],
     ],
   },
+  // A flight (ADR 035): a plane seen from above, nose up.
+  flight: {
+    d: [
+      "M12 2.5c1 0 1.6 1.2 1.6 3v4L21 14v2l-7.4-2.2V19l2 1.5V22L12 21l-4 1v-1.5l2-1.5v-5.2L3 16v-2l7.4-4.5v-4c0-1.8.6-3 1.6-3z",
+    ],
+  },
   home: { d: ["M4 11l8-7 8 7", "M6 10v10h12V10", "M10 20v-6h4v6"] },
   clock: { circles: [[12, 12, 9]], d: ["M12 7v5l3 2"] },
   route: {

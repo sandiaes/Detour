@@ -10,13 +10,21 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are decided, not built** (2026-12-09, owner request; plan in
-`docs/briefs/plan-flight-status-aviationstack.md`; the owner said not to start step 1 yet). ADR 035, **accepted**:
-mode `flight` on transport legs with time zones, a check-in reminder on the phone **on by default at 48 h**, typed
-airport codes with **Lisbon Humberto Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification
-permission, trip file version 3. ADR 036, **accepted**: aviationstack's Free plan for status, treated by the owner as
-personal use (the APILayer SaaS agreement's "testing and evaluation" wording is a recorded risk), at most 100 calls
-in any 31 days. ADR 037, **accepted**: a poller inside the API and push through FCM (no-cost, read 2026-12-09).
+**Flights, check-in reminders and flight status are decided; step 1 is built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`). **Step 1 (flight as a transport mode) is built, 2026-12-10, awaiting
+acceptance, tests only, nothing checked on a device; no migration:** mode `flight` on a transport leg with a `flight`
+object (airline code, number, airports, time zones: format checks only), the server works out `departure_at`,
+`arrival_at`, the arrival clock and its date with `zoneinfo` (`flights/times.py`; the phone does no time-zone
+arithmetic), a flight's end on the plan is its arrival clock in the arrival zone, `GET /v1/timezones/suggest`, trip
+file version 3 (the app's `.detour` wrapper too), and the app's Flight mode in Add transport with the plane icon and the
+row "Flight TP 1234 · LIS → FCO · 10:05 to 13:55 Rome time". **Not built:** the check-in reminder and the notification
+permission (step 2, which also needs the Home airport setting under More: for now `LIS` is a constant), status, the
+poller and push (steps 3 to 6). ADR 035 (**accepted**, with a "Step 1 as built" section naming the choices where the plan's
+field names differ): a check-in reminder on the phone **on by default at 48 h**, typed airport codes with **Lisbon Humberto
+Delgado (`LIS`, `Europe/Lisbon`) as the default airport**, the notification permission. ADR 036, **accepted**: aviationstack's
+Free plan for status, treated by the owner as personal use (the APILayer SaaS agreement's "testing and evaluation" wording is
+a recorded risk), at most 100 calls in any 31 days. ADR 037, **accepted**: a poller inside the API and push through FCM
+(no-cost, read 2026-12-09).
 
 **Trip settings can change the start date** (2026-11-17, ADR 021 decision 106, owner request; tests only): a calendar under "Trip dates", for entering past trips with future dates first and moving them to the real dates, then marking them as past.
 

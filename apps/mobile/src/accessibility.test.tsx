@@ -11,6 +11,7 @@ import {
   makeArchiveInfo,
   makeArchivedVisits,
   makeDestination,
+  makeFlight,
   makeItinerary,
   makePastTrip,
   makePlaceSuggestions,
@@ -413,6 +414,65 @@ test("add transport (ADR 032): every control named, open lists included", async 
   await fireEvent.press(screen.getByTestId("leg-mode"));
   checkControls();
   await fireEvent.press(screen.getByTestId("leg-from"));
+  checkControls();
+});
+
+test("add a flight (ADR 035): every control named, the zone lists and the day row included", async () => {
+  await showHeader(
+    { name: "transportLeg", tripId: TRIP_ID, itineraryId: ESSENTIALS_ID, day: 1 },
+    /^Add transport/,
+    createFakeClient({
+      "GET /v1/trips": () => [makeTrip({ selected_itinerary_id: ESSENTIALS_ID })],
+      "GET /v1/itineraries/{itinerary_id}": () => makeItinerary("essentials"),
+      "GET /v1/trips/{trip_id}/stays": () => [],
+      "GET /v1/timezones/suggest": () => ({
+        timezone: "Europe/Vienna",
+        city_name: "Vienna",
+        distance_m: 10,
+      }),
+      "GET /v1/attributions": () => [],
+    } as never),
+  );
+  await fireEvent.press(screen.getByTestId("leg-mode"));
+  await fireEvent.press(screen.getByTestId("leg-mode-flight"));
+  // Every field of the flight has a visible label that is also its spoken name.
+  for (const label of ["Airline", "Flight number", "From airport", "To airport"]) {
+    expect(screen.getByLabelText(label)).toBeOnTheScreen();
+  }
+  checkControls();
+  await fireEvent.press(screen.getByTestId("leg-dep-zone"));
+  checkControls();
+  await fireEvent.press(screen.getByTestId("leg-dep-zone-search"));
+  await fireEvent.changeText(screen.getByTestId("leg-dep-zone-query"), "rome");
+  checkControls();
+});
+
+test("a flight in the day list is one button with its whole line as its name", async () => {
+  const plan = makeItinerary("essentials");
+  plan.days[0]!.items.push(makeFlight({ day_id: plan.days[0]!.id, position: 6 }));
+  await render(
+    <Harness
+      client={createFakeClient({
+        "GET /v1/trips": () => [makeTrip({ selected_itinerary_id: ESSENTIALS_ID })],
+        "GET /v1/itineraries/{itinerary_id}": () => plan,
+        "GET /v1/attributions": () => [],
+      } as never)}
+      cache={createMemoryStore()}
+      initial={{
+        name: "itinerary",
+        tripId: TRIP_ID,
+        itineraryId: ESSENTIALS_ID,
+        view: "days",
+        day: 1,
+      }}
+    >
+      <AppContent />
+    </Harness>,
+  );
+  const row = await screen.findByTestId("leg-fl1");
+  expect(row.props.accessibilityLabel).toMatch(
+    /^Flight TP 1234 from Lisbon \(LIS\) to Rome \(FCO\)\. 2 h 50 min\. 21:00 to 23:50 Rome time\./,
+  );
   checkControls();
 });
 

@@ -1913,6 +1913,96 @@
         }
       }
     },
+    "/v1/timezones/suggest": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "The time zone of the nearest city that has one, within 100 km of a point.",
+        "operationId": "suggest_timezone",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lon"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimezoneSuggestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/v1/trips/export": {
       "get": {
         "tags": [
@@ -8859,7 +8949,7 @@
                 "type": "null"
               }
             ],
-            "description": "Version 2: what the user entered for a transport leg"
+            "description": "Version 2: what the user entered for a transport leg; version 3: a flight carries its flight object"
           }
         },
         "additionalProperties": false,
@@ -9167,6 +9257,138 @@
         ],
         "title": "FileVisit",
         "description": "One row of a past trip's day record."
+      },
+      "FlightInfo": {
+        "properties": {
+          "carrier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier",
+            "description": "The airline's IATA code, 2 letters or digits (TP, U2)"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number",
+            "description": "1 to 4 digits, optionally followed by one letter (1234, 86A)"
+          },
+          "from_airport": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Airport",
+            "description": "IATA code, 3 letters (LIS)"
+          },
+          "to_airport": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Airport",
+            "description": "IATA code, 3 letters (FCO)"
+          },
+          "departure_tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Tz",
+            "description": "IANA zone of the departure airport, confirmed by the user"
+          },
+          "arrival_tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Tz",
+            "description": "IANA zone of the arrival airport, confirmed by the user"
+          },
+          "arrival_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Time",
+            "description": "On write: the arrival clock time at the arrival airport, used to work out the length when duration_minutes is not sent (needs both zones). Never stored. On read: the arrival clock in the arrival zone, worked out by the server"
+          },
+          "departure_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure At",
+            "description": "Read-only, ignored on write: the departure as a UTC instant. Null when the day's date, the start or the departure zone is missing"
+          },
+          "arrival_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival At",
+            "description": "Read-only, ignored on write: the arrival as a UTC instant (the departure plus the real length). Null when departure_at or the length is missing"
+          },
+          "arrival_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Date",
+            "description": "Read-only, ignored on write: the arrival's local date in the arrival zone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FlightInfo",
+        "description": "What the user typed about a flight (ADR 035). Each value is checked for its format only:\nnothing is looked up, so a carrier or an airport may not exist. Every field is optional: a\nflight without a number is still a leg, it just gets no status. No airline name, seat, booking\nreference, fare or ticket number is stored (ADR 017)."
       },
       "GenerationResult": {
         "properties": {
@@ -12348,6 +12570,33 @@
         ],
         "title": "SuggestionReason"
       },
+      "TimezoneSuggestion": {
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "An IANA zone name from GeoNames, for example Europe/Rome"
+          },
+          "city_name": {
+            "type": "string",
+            "title": "City Name"
+          },
+          "distance_m": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Distance M",
+            "description": "From the given point to that city"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timezone",
+          "city_name",
+          "distance_m"
+        ],
+        "title": "TimezoneSuggestion",
+        "description": "The time zone of the nearest city of the gazetteer (ADR 035 decision 4, step 1). A\nsuggestion only: the app shows it and the user confirms it before it is stored."
+      },
       "Transfer": {
         "properties": {
           "to_item_id": {
@@ -12402,6 +12651,7 @@
               "ferry",
               "taxi",
               "walk",
+              "flight",
               "other"
             ],
             "title": "Mode"
@@ -12491,6 +12741,17 @@
               }
             ],
             "title": "Note"
+          },
+          "flight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlightInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mode flight only (ADR 035): the flight number, airports and time zones"
           }
         },
         "additionalProperties": false,

@@ -453,6 +453,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/timezones/suggest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The time zone of the nearest city that has one, within 100 km of a point. */
+    get: operations["suggest_timezone"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/trips/export": {
     parameters: {
       query?: never;
@@ -1974,7 +1991,7 @@ export interface components {
        * @default false
        */
       locked: boolean;
-      /** @description Version 2: what the user entered for a transport leg */
+      /** @description Version 2: what the user entered for a transport leg; version 3: a flight carries its flight object */
       transport?: components["schemas"]["TransportInfo"] | null;
     };
     /**
@@ -2090,6 +2107,65 @@ export interface components {
        * @default true
        */
       confirmed: boolean;
+    };
+    /**
+     * FlightInfo
+     * @description What the user typed about a flight (ADR 035). Each value is checked for its format only:
+     *     nothing is looked up, so a carrier or an airport may not exist. Every field is optional: a
+     *     flight without a number is still a leg, it just gets no status. No airline name, seat, booking
+     *     reference, fare or ticket number is stored (ADR 017).
+     */
+    FlightInfo: {
+      /**
+       * Carrier
+       * @description The airline's IATA code, 2 letters or digits (TP, U2)
+       */
+      carrier?: string | null;
+      /**
+       * Number
+       * @description 1 to 4 digits, optionally followed by one letter (1234, 86A)
+       */
+      number?: string | null;
+      /**
+       * From Airport
+       * @description IATA code, 3 letters (LIS)
+       */
+      from_airport?: string | null;
+      /**
+       * To Airport
+       * @description IATA code, 3 letters (FCO)
+       */
+      to_airport?: string | null;
+      /**
+       * Departure Tz
+       * @description IANA zone of the departure airport, confirmed by the user
+       */
+      departure_tz?: string | null;
+      /**
+       * Arrival Tz
+       * @description IANA zone of the arrival airport, confirmed by the user
+       */
+      arrival_tz?: string | null;
+      /**
+       * Arrival Time
+       * @description On write: the arrival clock time at the arrival airport, used to work out the length when duration_minutes is not sent (needs both zones). Never stored. On read: the arrival clock in the arrival zone, worked out by the server
+       */
+      arrival_time?: string | null;
+      /**
+       * Departure At
+       * @description Read-only, ignored on write: the departure as a UTC instant. Null when the day's date, the start or the departure zone is missing
+       */
+      departure_at?: string | null;
+      /**
+       * Arrival At
+       * @description Read-only, ignored on write: the arrival as a UTC instant (the departure plus the real length). Null when departure_at or the length is missing
+       */
+      arrival_at?: string | null;
+      /**
+       * Arrival Date
+       * @description Read-only, ignored on write: the arrival's local date in the arrival zone
+       */
+      arrival_date?: string | null;
     };
     /** GenerationResult */
     GenerationResult: {
@@ -3522,6 +3598,25 @@ export interface components {
        */
       text: string;
     };
+    /**
+     * TimezoneSuggestion
+     * @description The time zone of the nearest city of the gazetteer (ADR 035 decision 4, step 1). A
+     *     suggestion only: the app shows it and the user confirms it before it is stored.
+     */
+    TimezoneSuggestion: {
+      /**
+       * Timezone
+       * @description An IANA zone name from GeoNames, for example Europe/Rome
+       */
+      timezone: string;
+      /** City Name */
+      city_name: string;
+      /**
+       * Distance M
+       * @description From the given point to that city
+       */
+      distance_m: number;
+    };
     /** Transfer */
     Transfer: {
       /**
@@ -3556,7 +3651,7 @@ export interface components {
        * Mode
        * @enum {string}
        */
-      mode: "train" | "bus" | "metro_tram" | "ferry" | "taxi" | "walk" | "other";
+      mode: "train" | "bus" | "metro_tram" | "ferry" | "taxi" | "walk" | "flight" | "other";
       /** From Name */
       from_name: string;
       /** From Lat */
@@ -3577,6 +3672,8 @@ export interface components {
       is_journey: boolean;
       /** Note */
       note?: string | null;
+      /** @description Mode flight only (ADR 035): the flight number, airports and time zones */
+      flight?: components["schemas"]["FlightInfo"] | null;
     };
     /** Trip */
     Trip: {
@@ -5423,6 +5520,65 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PlaceName"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  suggest_timezone: {
+    parameters: {
+      query: {
+        lat: number;
+        lon: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TimezoneSuggestion"];
         };
       };
       /** @description Unauthorized */

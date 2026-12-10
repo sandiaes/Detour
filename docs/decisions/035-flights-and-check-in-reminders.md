@@ -4,7 +4,8 @@
   decisions"; questions 1 and 2 differ from the recommendation). Written as **Proposed** the same day
   (owner request: "the basic flight features other trip apps have"; plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). **Nothing is built**; the owner said not to start step 1 yet.
+  step 0). **Step 1 of the plan is built** (2026-12-10, tests only, nothing checked on a device; see
+  "Step 1 as built" below); step 2 (the reminder) is not.
 - **Date:** 2026-12-09
 - **Amends:** [`032-manual-transport-legs.md`](032-manual-transport-legs.md) (a seventh mode,
   `flight`, and time zones on a leg), [`028-trip-export-and-import.md`](028-trip-export-and-import.md)
@@ -212,6 +213,50 @@ through a summary and is marked as such below.
    keeps reminders in step with the plan (decision 9; tested with a fake clock and a fake
    notifications module), and the documents named in decision 12 plus
    `docs/known-limitations.md` (late delivery, no check-in link, no airline rules).
+
+## Step 1 as built (2026-12-10)
+
+Built: the model and validation, the zones and the read-only instants, the overlap rule of decision
+5, trip file version 3, `GET /v1/timezones/suggest`, and the app's Flight mode. Not built (step 2 or
+later): the reminder, the notification permission, `expo-notifications`, the Home airport **setting**
+under More (decision 4a: the app uses the default airport as a constant, `HOME_AIRPORT` in
+`domain/flights.ts`; changing it is not possible yet). Choices the build made where this ADR left a
+detail open (the owner may change any):
+
+1. **Names.** The plan's step 1 listed flat fields (`carrier_iata`, `flight_number`, `from_airport_iata`,
+   `departure_at_utc`). This ADR's names win, as the plan says: one `flight` object with `carrier`,
+   `number`, `from_airport`, `to_airport`, `departure_tz`, `arrival_tz`, and read-only `departure_at`
+   and `arrival_at` (UTC instants). `422 not_flight` is a validation error whose message starts
+   with `not_flight`.
+2. **Case.** Codes are upper-cased and trimmed on write ("tp" is saved as `TP`); an empty string is
+   the same as not given. A flight number needs its airline code (`422`).
+3. **The arrival time (decision 5).** The phone does no time-zone arithmetic (decision 3), so an
+   arrival time is sent to the server, not turned into a length on the phone. `flight.arrival_time`
+   (local at the arrival airport) is accepted on write, **never stored**, and used only when
+   `duration_minutes` is not sent in the same request: the length is the elapsed time until the next
+   moment the arrival airport's clock shows that time (`422 arrival_needs_zones` without both zones,
+   the day's date and the start; `422 flight_too_long` over 24 h, enter the length instead). On read
+   the same two fields come back worked out: `arrival_time` (the arrival clock in the arrival zone)
+   and `arrival_date` (its local date), so the app can write "arrives 03:00 on Sun 2 May, local
+   time" without arithmetic. `departure_at`, `arrival_at`, `arrival_time` and `arrival_date` are
+   ignored on write and never stored; a trip file that carries them is read without them.
+4. **The end on the plan** is stored in `end_time` as decision 5 says: the arrival clock in the
+   arrival zone when both zones, the day's date, the start and the length are known and the flight
+   lands later the same local date; otherwise (another local date, or an earlier clock time) it is
+   null and the flight takes the rest of its day; without both zones it is start + length. A
+   departure time inside a clock change is read as the first of the two possible moments.
+5. **The zone suggestion** (`GET /v1/timezones/suggest?lat=&lon=`) returns the zone of the nearest
+   `geo.city` that has one **within 100 km**, with that city's name and distance, or 404. The app
+   proposes it for a place picked as From or To, and for the trip's city that day (departure only:
+   where a flight lands is not where the user was, so the arrival end has no "city that day"
+   proposal). A proposal is shown with where it came from, is saved with the form, and "Not set" is
+   always possible. The list to pick from is the tz database's `zone.tab` names plus `UTC`
+   (`domain/timeZones.ts`).
+6. **Trip file version 3.** The server writes 3 and reads 1, 2 and 3; it does not check that a
+   version 1 or 2 file has no flight. The phone's own wrapper (`exchange/archive.ts`) writes 3 and
+   reads 1 to 3.
+7. **No new migration, no new dependency, no new provider.** The `tzdata` the server uses is the
+   operating system's through `zoneinfo`.
 
 ## Alternatives
 
