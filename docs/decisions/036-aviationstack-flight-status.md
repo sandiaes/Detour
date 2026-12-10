@@ -5,7 +5,9 @@
   "testing and evaluation" wording stays recorded as a known risk (decision 19). Written as
   **Proposed** the same day (plan in
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
-  step 0). **Nothing is built.**
+  step 0). **Step 3 is built (2026-12-10; "Step 3 as built" below): the adapter, the rolling budget
+  window, the cache table and the log redaction, checked by tests against the documentation's
+  examples only. No call has ever been made to aviationstack, and nothing calls the adapter yet.**
 - **Date:** 2026-12-09
 - **Verification:** ◐ **Partly verified.** Pages read on 2026-12-09 are listed under "Sources".
   `apilayer.com` was first refused by this environment's network; the owner allowed it the same
@@ -343,8 +345,70 @@ From <https://docs.apilayer.com/aviationstack/docs/getting-started>,
 - Status is best-effort. Gates and estimates depend on the airport and airline; a missing value
   reads "not known yet", and an unknown time basis shows delays only.
 - The open points are named, so a later session can close them: the Free plan's permitted use,
-  the time basis, how far ahead `/v1/flights` reaches, the billing month and
-  key reset.
+  the time basis, how far ahead `/v1/flights` reaches and the billing month. (Key reset was closed
+  in step 3: the dashboard generates a new key; `docs/deployment.md`.)
+
+## Step 3 as built (2026-12-10)
+
+Built, **tests only**: the adapter, the rolling budget, the cache table and the redaction of
+`access_key=`. **No request was ever made to aviationstack**: the parser is tested against the
+documentation's example and variants built from it by hand (`tests/fixtures/aviationstack/`, each
+labelled "VARIANT, NOT A RECORDING"), and the client against a `MockTransport`. Everything that only
+a real response can settle stays open (the time basis, an empty result's shape, how far ahead the
+Free plan reaches, what a cancelled or gate-less record really looks like). Nothing calls the
+adapter yet: the endpoint is step 4 and the poller step 5. Choices the build made where this ADR
+left a detail open (the owner may change any):
+
+1. **The interface of decision 2** is `AviationstackClient.flight_status(carrier, number, day, *,
+   from_airport, departure_time, departure_tz, refresh) -> FlightStatus | None`. `None` is the ADR's
+   `NotYetAvailable` (the answer held no record for that flight, date and airport; it still counted
+   as a call). `ProviderUnavailable` carries a short `reason` (`disabled`, `busy`, `paced`, `paused`,
+   `quota`, `stopped`, `database`, `rate_limited`, `timeout`, `network`, `http_error`,
+   `bad_response`), the provider's well-formed error `code` and a `retry_after`; its subclass
+   `FlightBudgetExhausted` (`budget`) means no call was made. The time basis (decision 12) is worked
+   out inside the parser when the caller passes the leg's own `departure_time` and `departure_tz`,
+   else it is `unknown`.
+2. **The snapshot** (`FlightStatus`, strict and frozen) has exactly decision 5's fields: `status`
+   (the six words, or `unknown`), `departure` and `arrival` (terminal, gate, `delay_minutes`,
+   `scheduled`, `estimated`, `actual` as received, the provider's `timezone`; the arrival also has
+   `baggage`), `time_basis`, `fetched_at`, `source`. A terminal, gate or belt longer than 12
+   characters, a delay that is not a whole number (or is beyond 7 days), a time that is not ISO
+   8601 and a zone that is not an IANA name each become `None`: the parser refuses to guess.
+3. **Choosing the record** follows decision 4, with two further tie-breakers after "the one with
+   `codeshared` null, then the first by `flight.iata`": the departure airport, then the scheduled
+   time. Without them, the same flight leaving two airports and no From airport to tell them apart
+   would have been chosen by the order of the provider's list.
+4. **Settings** (all `DETOUR_AVIATIONSTACK_*`, names only in `.env.example`): `KEY` (`SecretStr`),
+   `ENABLED`, `BASE_URL` (must be `https://`), `USER_AGENT`, `TIMEOUT_SECONDS` (8),
+   `MIN_INTERVAL_SECONDS` (60), `MONTHLY_BUDGET` (95, the poller's share), `REFRESH_RESERVE` (5) and
+   `DAILY_BUDGET` (20). The adapter is off without a key, with `ENABLED=false`, and in tests unless a
+   transport is injected.
+5. **Budget.** `reserve_call_window` (`adapters/budget.py`) sums the last 31 UTC days (today
+   included) under one advisory lock per provider, so two callers never take the last call, and
+   refuses at the cap or at the day's ceiling; it is reserved before the call, as `reserve_call`.
+   The poller's calls pass 95 and "Refresh now" passes 100. `window_resume_date` gives the day the
+   window slides below the cap, for step 4's "Flight updates paused until <date>". A call the
+   politeness rules refuse (too soon, breaker open, one already in flight) is refused **before** the
+   budget is touched, so it costs nothing.
+6. **Errors** follow decision 10. The quota block (24 h) and the credential stop (until restart) are
+   kept in the process, so a Render restart clears them: the next call then returns the same error
+   (which is also counted, as decision 8 says) and blocks again. The 60 s pacing is in the process
+   too.
+7. **Logs.** The adapter logs only the reason, the HTTP status and a well-formed error code (one
+   documented error body has a route in its `code`; such a code is dropped). A failure is raised
+   after the `except` block that caught the transport error, because inside it the error stays
+   attached as `__context__` and its text can carry the request URL, key included: a test found
+   exactly that. `logging.py` also redacts `access_key=<value>` (plain or percent-encoded) in any
+   text and any field called `access_key`, as a second line.
+8. **Cache** (migration `0030`, `app.flight_status`, `flights/status_cache.py`): as decision 7, with
+   `result` (`found` or `not_yet_available`), the snapshot as jsonb, `fetched_at`, `next_check_at`,
+   `retain_until`, and `source` and `source_note` in every row. `retain_until` is 7 days after the
+   leg's arrival instant, else the provider's scheduled arrival, else the end of the day after the
+   departure date. `purge_expired` deletes by it; nothing calls it yet (the poller will, step 5). The
+   "or as soon as no leg refers to it" part of decision 7 needs the poller and is not built.
+9. **Key reset** (the open point of decision 14): the getting-started page says "You can always
+   generate a new key using your account dashboard" (read 2026-12-10); written in
+   `docs/deployment.md`. It does not say the old key stops working at once.
 
 ## Sources (read 2026-12-09)
 

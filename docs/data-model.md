@@ -423,6 +423,20 @@ Answers from the one external provider (Photon) and its daily call counter (arch
 6). They live in `app` because an import does not rebuild them. `provider_cache` holds
 `cache_key` (a hash of the normalised question), the provider's `response`, and `expires_at`; it
 never holds an installation identifier. `provider_usage` is `(provider, usage_date, calls)`.
+`adapters/budget.py` counts a call against the day (`reserve_call`) or, for aviationstack, against a
+rolling 31-day window with a daily ceiling (`reserve_call_window`, ADR 036 decision 8).
+
+### 3.6a `app.flight_status` (migration `0030`, ADR 036)
+The last parsed answer of the flight-status provider for one flight on one local departure date,
+primary key `(carrier, number, departure_date)`: **one row however many trips or people hold the
+flight**. `result` is `found` (with the `snapshot` jsonb: status, terminals, gates, delays, the
+provider's times as received, the provider's time zones, the time basis, `fetched_at`; **no raw
+response, no live position, no aircraft**) or `not_yet_available` (the call found no such flight);
+`fetched_at`, `next_check_at` (the poller's next look, ADR 037; null when none is due) and
+`retain_until` (7 days after the scheduled arrival: ADR 036 decision 7). Every row carries its
+`source` (`aviationstack`) and a `source_note` naming the plan and the date its terms were read.
+It is user-facing provider data, so it is in `app`, with no foreign key into `geo` or into a trip
+(rows leave by retention, not by cascade), and it is in the daily encrypted backup.
 
 ### 3.7 `app.change_set` and `app.itinerary_version` (Phase 7, ADR 018)
 

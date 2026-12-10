@@ -3,8 +3,9 @@
 Rules:
 * Values under sensitive keys (token, secret, password, authorization, cookie, api key, database
   url) are replaced before anything is written.
-* Bearer tokens and ``user:password@`` parts of URLs are scrubbed from free text as well, so a
-  secret in an exception message does not reach the log.
+* Bearer tokens, ``user:password@`` parts of URLs and ``access_key=`` query values (aviationstack,
+  ADR 036) are scrubbed from free text as well, so a secret in an exception message does not reach
+  the log.
 * Request logs carry the method, the path (never the query string), the status and the duration.
   Headers and bodies are never logged.
 """
@@ -29,11 +30,16 @@ _SENSITIVE_KEY_PARTS = (
     "api_key",
     "apikey",
     "api-key",
+    "access_key",
     "database_url",
     "credential",
 )
 _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIALS = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
+# aviationstack (ADR 036) takes its key in the query string: ``?access_key=<key>``. Any URL, log
+# line or exception text that carries it loses the value, whether the parameter is plain or the
+# name or the "=" is percent-encoded, and whatever ends the value (&, space, quote, end).
+_ACCESS_KEY = re.compile(r"(?i)\b(access(?:_|%5f)key)(=|%3d)[^&\s\"'<>)\]]*")
 _DT_TOKEN = re.compile(r"\bdt1\.[0-9a-f]{32}\.[A-Za-z0-9_-]{43}\b")
 
 
@@ -45,6 +51,7 @@ def _is_sensitive(key: str) -> bool:
 def scrub_text(text: str) -> str:
     text = _BEARER.sub(rf"\1 {REDACTED}", text)
     text = _URL_CREDENTIALS.sub(rf"\1{REDACTED}@", text)
+    text = _ACCESS_KEY.sub(rf"\1\2{REDACTED}", text)
     return _DT_TOKEN.sub(REDACTED, text)
 
 

@@ -10,8 +10,14 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are decided; steps 1 and 2 are built** (2026-12-09, owner request; plan in
-`docs/briefs/plan-flight-status-aviationstack.md`). **Step 2 (the check-in reminder) is built, 2026-12-10, awaiting
+**Flights, check-in reminders and flight status are decided; steps 1, 2 and 3 are built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`). **Step 3 (the aviationstack adapter, cache and budget) is built, 2026-12-10,
+awaiting acceptance, tests only; no call was ever made to aviationstack and nothing calls the adapter yet** (ADR 036 "Step 3 as built"):
+`adapters/aviationstack.py` (a strict `FlightStatus` parser tested on the documentation's example and hand-made variants, a client
+with a timeout, one call at a time, 60 s apart, a circuit breaker and the error handling of ADR 036 decision 10),
+`reserve_call_window` in `adapters/budget.py` (95 scheduled calls plus 5 refreshes in any rolling 31 days, 20 a day, reserved before the
+call), migration `0030` (`app.flight_status`, one row per flight, not yet run in production), `flights/status_cache.py`, settings
+`DETOUR_AVIATIONSTACK_*` (the key goes on Render only) and `access_key=` redaction in `logging.py`. Step 4 (status on read) is next. **Step 2 (the check-in reminder) is built, 2026-12-10, awaiting
 acceptance, tests only, nothing checked on a device** (a fake phone with a fake clock; no server change, no migration):
 `expo-notifications` 58.1.9 with its config plugin (the APK now declares `POST_NOTIFICATIONS`; exact alarms are blocked), a
 local notification per flight leg, **on by default 48 h before departure**, the hours (1 to 72) or off kept per phone in

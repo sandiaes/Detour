@@ -1,0 +1,52 @@
+{
+  "_note": "VARIANT, NOT A RECORDING: no call was made to aviationstack. Built by hand from flights-documented.json (aviationstack OpenAPI 1.0.1 example, read 2026-12-09) for step 3 of the flight plan. Changed: flight_status cancelled; estimated and actual times, gates and baggage belt null or removed, delays null, no live block (what a real cancelled record looks like is not documented).",
+  "pagination": {
+    "limit": 100,
+    "offset": 0,
+    "count": 1,
+    "total": 1
+  },
+  "data": [
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "cancelled",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": null,
+        "delay": null,
+        "scheduled": "2019-12-12T04:20:00+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": null,
+        "baggage": null,
+        "delay": null,
+        "scheduled": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      }
+    }
+  ]
+}

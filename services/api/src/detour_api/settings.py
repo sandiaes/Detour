@@ -153,6 +153,23 @@ class Settings(BaseSettings):
     document_upload_max_bytes: int = Field(default=10_000_000, ge=1)
     cover_max_side: int = Field(default=1600, ge=200, le=4000)
 
+    # Flight status (ADR 036): aviationstack's Free plan, backend-side only, never from tests, CI
+    # or the app. The key travels in the query string, so it is redacted in logs (logging.py) and
+    # lives only in the hosting settings. Terms read 2026-12-09 (ADR 036): 100 requests a month on
+    # the Free plan. The monthly budget is the share the poller (ADR 037) may spend in any rolling
+    # 31 days, the reserve is what "Refresh now" may add, so the two together stay at or under the
+    # plan's 100; the daily budget stops a runaway bug; the interval is the one documented for
+    # another Free endpoint (decision 9). All of these are our own limits.
+    aviationstack_enabled: bool = True
+    aviationstack_key: SecretStr | None = None
+    aviationstack_base_url: str = "https://api.aviationstack.com/v1"
+    aviationstack_user_agent: str = "Detour-backend/0.1 (+https://github.com/sandiaes/Detour)"
+    aviationstack_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
+    aviationstack_min_interval_seconds: float = Field(default=60.0, ge=0)
+    aviationstack_monthly_budget: int = Field(default=95, ge=0)
+    aviationstack_refresh_reserve: int = Field(default=5, ge=0)
+    aviationstack_daily_budget: int = Field(default=20, ge=0)
+
     # Plan generation (Phase 4, ADR 014). Whether it may ask the routing provider for the
     # transfers a plan uses (cached times are always read), and the total time it may spend
     # waiting on the provider; transfers not reached are estimated and labelled. Our own limits.
@@ -209,6 +226,13 @@ class Settings(BaseSettings):
     def _routing_is_https(cls, value: str) -> str:
         if not value.startswith("https://"):
             raise ValueError("routing base url must use https")
+        return value.rstrip("/")
+
+    @field_validator("aviationstack_base_url")
+    @classmethod
+    def _aviationstack_is_https(cls, value: str) -> str:
+        if not value.startswith("https://"):
+            raise ValueError("aviationstack base url must use https")
         return value.rstrip("/")
 
     @field_validator("wikidata_api_url", "commons_api_url", "enwiki_api_url")
