@@ -51,6 +51,7 @@ Secrets are never committed. Nothing in this repository is a secret.
 | Supabase database password | Supabase (you choose it), copied into the Render variable below | the database |
 | `DETOUR_DATABASE_URL` | Render, service Environment tab | the API |
 | `DETOUR_TOKEN_SECRET` | Render generates it (Environment tab) | the API; signs installation tokens |
+| `DETOUR_AVIATIONSTACK_KEY` | Render, Environment tab, **only there** (ADR 036) | the flight-status adapter; without it the feature is off |
 | `DETOUR_API_URL` (repository variable) | GitHub, Settings, Secrets and variables, Actions, **Variables** | the APK build; it is a public address, not a secret |
 
 Never paste the database password or the connection string into a chat, an issue or a commit.
@@ -302,6 +303,27 @@ bucket that only the backend reads, with the same two variables as photos.
    under `trips/<trip id>/`. 503 `storage_unavailable` means the bucket or the variables are missing.
    The request shapes for a private bucket (`/storage/v1/object/authenticated/...`) are written from
    Supabase's Storage API and have not been tried against the live service yet.
+
+## Flight status: the aviationstack key (ADR 036, step 3)
+
+The adapter (`adapters/aviationstack.py`) and its cache table (migration `0030`) are built; **no
+endpoint or poller calls it yet** (steps 4 and 5), so setting the key now changes nothing visible.
+
+1. Create a free aviationstack account and copy the access key from the account dashboard. The Free
+   plan is 100 requests a month; the owner chose to treat Detour as personal use of it (ADR 036,
+   decision 19).
+2. Render, the service's **Environment** tab: add `DETOUR_AVIATIONSTACK_KEY` with the key. **Nowhere
+   else**: not GitHub (no workflow calls aviationstack), not `.env.example`, not a chat. The
+   other `DETOUR_AVIATIONSTACK_*` names in `.env.example` are optional limits with the defaults of
+   ADR 036 (95 scheduled calls and 5 refreshes in any 31 days, 20 a day, 8 s timeout).
+3. **If the key leaks** (a log line, a screenshot, a commit): the documentation says "You can always
+   generate a new key using your account dashboard" (read 2026-12-10,
+   <https://docs.apilayer.com/aviationstack/docs/getting-started>; each account has one key, so the
+   old one stops working when it is replaced, which that page does not say in so many words).
+   Generate the new key in the dashboard, replace the variable on Render, and the service restarts.
+   Redaction in the logs is a second line of defence, not a reason to be careless with the key.
+4. Check: nothing yet. After step 4, a flight leg's status screen reads "Flight status is not set
+   up" without the key, and a status with it.
 
 ## Deploying place names (ADR 025)
 

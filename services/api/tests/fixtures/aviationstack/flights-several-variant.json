@@ -1,0 +1,412 @@
+{
+  "_note": "VARIANT, NOT A RECORDING: no call was made to aviationstack. Built by hand from flights-documented.json (aviationstack OpenAPI 1.0.1 example, read 2026-12-09) for step 3 of the flight plan. Changed: seven records in one answer: the documented AA1004 on 2019-12-12 (the one to find), the same flight on the day before and the day after, one leaving OAK instead of SFO, a British Airways codeshare of AA1004 (flight.iata BA7777, codeshared.flight_iata aa1004, status scheduled), AA1005, and a duplicate of the documented record.",
+  "pagination": {
+    "limit": 100,
+    "offset": 0,
+    "count": 7,
+    "total": 7
+  },
+  "data": [
+    {
+      "flight_date": "2019-12-13",
+      "flight_status": "scheduled",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    },
+    {
+      "flight_date": "2019-12-11",
+      "flight_status": "landed",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    },
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "active",
+      "departure": {
+        "airport": "Oakland",
+        "timezone": "America/Los_Angeles",
+        "iata": "OAK",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    },
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "scheduled",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "7777",
+        "iata": "BA7777",
+        "icao": "BAW7777",
+        "codeshared": {
+          "airline_name": "american airlines",
+          "airline_iata": "aa",
+          "airline_icao": "aal",
+          "flight_number": "1004",
+          "flight_iata": "aa1004",
+          "flight_icao": "aal1004"
+        }
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    },
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "active",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1005",
+        "iata": "AA1005",
+        "icao": "AAL1005",
+        "codeshared": null
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    },
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "active",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    },
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "active",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": "2",
+        "gate": "D11",
+        "delay": 13,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00",
+        "actual": "2019-12-12T04:20:13+00:00",
+        "estimated_runway": "2019-12-12T04:20:13+00:00",
+        "actual_runway": "2019-12-12T04:20:13+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "gate": "A22",
+        "baggage": "A17",
+        "delay": 0,
+        "scheduled": "2019-12-12T04:20:00+00:00",
+        "estimated": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      },
+      "aircraft": {
+        "registration": "N160AN",
+        "iata": "A321",
+        "icao": "A321",
+        "icao24": "A0F1BB"
+      },
+      "live": {
+        "updated": "2019-12-12T10:00:00+00:00",
+        "latitude": 36.2856,
+        "longitude": -106.807,
+        "altitude": 8846.82,
+        "direction": 114.34,
+        "speed_horizontal": 894.348,
+        "speed_vertical": 1.188,
+        "is_ground": false
+      }
+    }
+  ]
+}

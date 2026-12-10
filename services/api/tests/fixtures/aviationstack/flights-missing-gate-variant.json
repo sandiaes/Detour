@@ -1,0 +1,42 @@
+{
+  "_note": "VARIANT, NOT A RECORDING: no call was made to aviationstack. Built by hand from flights-documented.json (aviationstack OpenAPI 1.0.1 example, read 2026-12-09) for step 3 of the flight plan. Changed: a scheduled flight with no departure terminal or gate (null), no estimate, no delay, no arrival gate, belt or estimate (keys absent), and no live or aircraft block.",
+  "pagination": {
+    "limit": 100,
+    "offset": 0,
+    "count": 1,
+    "total": 1
+  },
+  "data": [
+    {
+      "flight_date": "2019-12-12",
+      "flight_status": "scheduled",
+      "departure": {
+        "airport": "San Francisco International",
+        "timezone": "America/Los_Angeles",
+        "iata": "SFO",
+        "icao": "KSFO",
+        "terminal": null,
+        "gate": null,
+        "scheduled": "2019-12-12T04:20:00+00:00"
+      },
+      "arrival": {
+        "airport": "Dallas/Fort Worth International",
+        "timezone": "America/Chicago",
+        "iata": "DFW",
+        "icao": "KDFW",
+        "terminal": "A",
+        "scheduled": "2019-12-12T04:20:00+00:00"
+      },
+      "airline": {
+        "name": "American Airlines",
+        "iata": "AA",
+        "icao": "AAL"
+      },
+      "flight": {
+        "number": "1004",
+        "iata": "AA1004",
+        "icao": "AAL1004"
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "_note": "VARIANT, NOT A RECORDING: no call was made to aviationstack. Built by hand from flights-documented.json (aviationstack OpenAPI 1.0.1 example, read 2026-12-09) for step 3 of the flight plan. Changed: data is an empty list, the shape assumed for a flight the real-time feed does not have yet (not documented).",
+  "pagination": {
+    "limit": 100,
+    "offset": 0,
+    "count": 0,
+    "total": 0
+  },
+  "data": []
+}
