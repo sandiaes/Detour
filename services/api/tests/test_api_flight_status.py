@@ -267,9 +267,9 @@ def test_the_cache_row_is_kept_until_a_week_after_the_arrival(fs: StatusEnv) -> 
         "SELECT carrier, number, departure_date, result, retain_until, next_check_at"
         " FROM app.flight_status",
     )
-    # Fetched an hour before departure: the 3 h and 90 min checks are behind it, and the next one
-    # the poller makes is 40 minutes before departure (ADR 036 decision 8).
-    next_check = DEPARTURE - timedelta(minutes=40)
+    # Fetched an hour before departure, the answer says the flight leaves at 10:40 (35 minutes
+    # late), so the checks move with it: the next is 90 minutes before 10:40 (ADR 036 decision 8).
+    next_check = DEPARTURE + timedelta(minutes=35) - timedelta(minutes=90)
     assert rows == [
         ("TP", "1234", date(2027, 1, 15), "found", ARRIVAL + timedelta(days=7), next_check)
     ]
