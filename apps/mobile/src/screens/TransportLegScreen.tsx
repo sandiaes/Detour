@@ -30,10 +30,17 @@ import {
   TimeField,
 } from "../components/ds";
 import { DurationField } from "../components/ds/DurationField";
+import {
+  FlightFields,
+  type ZoneState,
+  effectiveZone,
+  useZoneNear,
+} from "../components/FlightFields";
 import { keys } from "../data/actions";
 import { ifMatch } from "../data/changes";
 import { useData, useResource } from "../data/DataProvider";
 import { parseClock } from "../domain/clock";
+import { HOME_AIRPORT, flightProblems, proposeZone } from "../domain/flights";
 import { minutesOf } from "../domain/itinerary";
 import { PAST_TRIP_NOTE, isReadOnly } from "../domain/trips";
 import {
@@ -43,6 +50,7 @@ import {
   TRANSPORT_MODES,
   type TransportMode,
   isLeg,
+  type LegClash,
   legClash,
   legPosition,
 } from "../domain/transport";
@@ -231,10 +239,27 @@ function LegForm({
   const [typing, setTyping] = useState<"from" | "to" | null>(null);
   const [typed, setTyped] = useState("");
   const [start, setStart] = useState(leg?.start_time?.slice(0, 5) ?? "");
-  const [lengthBy, setLengthBy] = useState<"length" | "arrival">("length");
+  const flightIn = leg?.transport.flight ?? null;
+  // A flight is entered by its arrival time, as a ticket shows it; the server works out the length.
+  const [lengthBy, setLengthBy] = useState<"length" | "arrival">(
+    flightIn?.arrival_time ? "arrival" : "length",
+  );
   const [minutes, setMinutes] = useState<number | null>(leg?.duration_minutes ?? null);
   const [lengthValid, setLengthValid] = useState(true);
-  const [arrival, setArrival] = useState("");
+  const [arrival, setArrival] = useState(flightIn?.arrival_time?.slice(0, 5) ?? "");
+  // The flight (ADR 035): typed codes and a time zone at each end.
+  const [carrier, setCarrier] = useState(flightIn?.carrier ?? "");
+  const [number, setNumber] = useState(flightIn?.number ?? "");
+  const [fromAirport, setFromAirport] = useState(flightIn?.from_airport ?? "");
+  const [toAirport, setToAirport] = useState(flightIn?.to_airport ?? "");
+  const [departureZone, setDepartureZone] = useState<ZoneState>({
+    zone: flightIn?.departure_tz ?? null,
+    chosen: Boolean(flightIn?.departure_tz),
+  });
+  const [arrivalZone, setArrivalZone] = useState<ZoneState>({
+    zone: flightIn?.arrival_tz ?? null,
+    chosen: Boolean(flightIn?.arrival_tz),
+  });
   const multiCity = (trip.stops?.length ?? 0) > 1;
   const [journey, setJourney] = useState(leg?.transport.is_journey ?? false);
   const [note, setNote] = useState(leg?.transport.note ?? "");
@@ -242,27 +267,78 @@ function LegForm({
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
 
+  const isFlight = mode === "flight";
   const startClock = parseClock(start);
   const startOk = start.trim() === "" || startClock !== null;
+
+  // Zones of a flight: proposed in the order of ADR 035 decision 4, saved only with the form.
+  const fromPoint = useZoneNear(
+    client,
+    isFlight && from && from.lat !== null && from.lon !== null
+      ? { lat: from.lat, lon: from.lon }
+      : null,
+  );
+  const toPoint = useZoneNear(
+    client,
+    isFlight && to && to.lat !== null && to.lon !== null ? { lat: to.lat, lon: to.lon } : null,
+  );
+  const cityAt = {
+    lat: day?.base_city_lat ?? trip.destination.lat,
+    lon: day?.base_city_lon ?? trip.destination.lon,
+  };
+  const cityZone = useZoneNear(client, isFlight ? cityAt : null);
+  const departureProposal = isFlight
+    ? proposeZone({
+        airport: fromAirport,
+        pointZone: fromPoint && from ? { zone: fromPoint, name: from.name } : null,
+        cityZone: cityZone
+          ? { zone: cityZone, name: day?.base_city_name ?? trip.destination.name }
+          : null,
+      })
+    : null;
+  // The arrival end has no "city that day": where the flight lands is not where the user was.
+  const arrivalProposal = isFlight
+    ? proposeZone({
+        airport: toAirport,
+        pointZone: toPoint && to ? { zone: toPoint, name: to.name } : null,
+        cityZone: null,
+      })
+    : null;
+  const departureTz = isFlight ? effectiveZone(departureZone, departureProposal) : null;
+  const arrivalTz = isFlight ? effectiveZone(arrivalZone, arrivalProposal) : null;
+  const flightOk =
+    !isFlight ||
+    Object.keys(flightProblems({ carrier, number, fromAirport, toAirport })).length === 0;
+
+  // A flight's arrival time is local at the arrival airport: only the server can turn it into a
+  // length (it holds the time-zone data), so the phone does not.
+  const flightArrival = isFlight && lengthBy === "arrival";
+  const arrivalClock = parseClock(arrival);
   const fromArrival =
-    lengthBy === "arrival" && startClock && parseClock(arrival)
-      ? lengthFromArrival(startClock, parseClock(arrival) as string)
+    !isFlight && lengthBy === "arrival" && startClock && arrivalClock
+      ? lengthFromArrival(startClock, arrivalClock)
       : null;
-  const length = lengthBy === "arrival" ? fromArrival : minutes;
+  const length = flightArrival ? null : lengthBy === "arrival" ? fromArrival : minutes;
   const arrivalProblem =
     lengthBy === "arrival" && arrival.trim() !== ""
       ? !startClock
         ? "set the start time first"
-        : parseClock(arrival) === null
+        : arrivalClock === null
           ? "use hours and minutes, like 11:42"
-          : fromArrival === null
-            ? "the arrival is the same as the start"
-            : null
+          : flightArrival
+            ? !departureTz || !arrivalTz
+              ? "set both time zones first, or enter the length"
+              : null
+            : fromArrival === null
+              ? "the arrival is the same as the start"
+              : null
       : null;
+  const arrivalGiven = flightArrival && arrivalClock !== null && arrivalProblem === null;
   const ready =
     from !== null &&
     to !== null &&
     startOk &&
+    flightOk &&
     (lengthBy === "length" ? lengthValid : arrivalProblem === null) &&
     !busy &&
     client !== null;
@@ -288,7 +364,25 @@ function LegForm({
     moved || !leg || !existing
       ? legPosition(day, { from, start: startClock, journey }, leg?.id)
       : existing.day.items.findIndex((i) => i.id === leg.id) + 1;
-  const clash = legClash(day, position, { start: startClock, minutes: length }, leg?.id);
+  // What the leg runs into. A flight's end on the plan is its arrival clock time (ADR 035): known
+  // here from a typed arrival time. A flight entered by length between two different zones ends
+  // at a time only the server can work out, so the server's refusal of an overlap is shown instead.
+  const startMinute = minutesOf(startClock);
+  const planMinutes = !isFlight
+    ? length
+    : arrivalGiven
+      ? startMinute === null || arrivalClock === null
+        ? null
+        : (minutesOf(arrivalClock) as number) > startMinute
+          ? (minutesOf(arrivalClock) as number) - startMinute
+          : 24 * 60 - startMinute // lands on another local date or earlier: the rest of the day
+      : departureTz === arrivalTz || !departureTz || !arrivalTz
+        ? length
+        : undefined;
+  const clash: LegClash =
+    planMinutes === undefined
+      ? { kind: "none" }
+      : legClash(day, position, { start: startClock, minutes: planMinutes }, leg?.id);
   const [shifting, setShifting] = useState(false);
 
   const attempt = () => {
@@ -312,7 +406,7 @@ function LegForm({
     if (!ready || !from || !to || !client) return;
     setBusy(true);
     setProblem(null);
-    const transport = {
+    const transport: ItemCreate["transport"] = {
       mode,
       from_name: from.name,
       from_lat: from.lat,
@@ -322,14 +416,30 @@ function LegForm({
       to_lon: to.lon,
       is_journey: journey,
       note: note.trim() ? note.trim() : null,
+      ...(isFlight
+        ? {
+            flight: {
+              carrier: carrier || null,
+              number: number || null,
+              from_airport: fromAirport || null,
+              to_airport: toAirport || null,
+              departure_tz: departureTz,
+              arrival_tz: arrivalTz,
+              // The server works the length out from it (and ignores it when a length is sent).
+              arrival_time: arrivalGiven && arrivalClock ? `${arrivalClock}:00` : null,
+            },
+          }
+        : {}),
     };
     const startTime = startClock ? `${startClock}:00` : null;
+    // Sent unless the server is to work it out from the arrival time.
+    const lengthBody = arrivalGiven ? {} : { duration_minutes: length };
     try {
       if (leg && existing) {
         const body: ItemUpdate = {
           transport,
           start_time: startTime,
-          duration_minutes: length,
+          ...lengthBody,
         };
         if (dayIndex !== existing.day.day_index) body.day_index = dayIndex;
         if (moved) body.position = position;
@@ -345,7 +455,7 @@ function LegForm({
           type: "transport",
           transport,
           start_time: startTime,
-          duration_minutes: length,
+          ...lengthBody,
           locked: true,
           position,
           ...(shift ? { shift_later_minutes: shift } : {}),
@@ -484,6 +594,16 @@ function LegForm({
               onPress={() => {
                 setMode(m);
                 setOpen(null);
+                if (m === "flight" && !leg && !fromAirport && !toAirport) {
+                  // The home airport (ADR 035 decision 4a): where a flight leaves from, or on the
+                  // trip's last day, where it lands. The user can type over it.
+                  if (dayIndex === sorted[sorted.length - 1]?.day_index && sorted.length > 1) {
+                    setToAirport(HOME_AIRPORT.code);
+                  } else {
+                    setFromAirport(HOME_AIRPORT.code);
+                  }
+                  setLengthBy("arrival");
+                }
               }}
               testID={`leg-mode-${m}`}
             />
@@ -492,6 +612,25 @@ function LegForm({
 
         {endField("from", "From", from)}
         {endField("to", "To", to)}
+
+        {isFlight ? (
+          <FlightFields
+            carrier={carrier}
+            number={number}
+            fromAirport={fromAirport}
+            toAirport={toAirport}
+            onCarrier={setCarrier}
+            onNumber={setNumber}
+            onFromAirport={setFromAirport}
+            onToAirport={setToAirport}
+            departure={departureZone}
+            arrival={arrivalZone}
+            departureProposal={departureProposal}
+            arrivalProposal={arrivalProposal}
+            onDeparture={setDepartureZone}
+            onArrival={setArrivalZone}
+          />
+        ) : null}
 
         <SelectField
           label="Day"
@@ -522,7 +661,11 @@ function LegForm({
           label="Leaves at"
           value={start}
           onChange={setStart}
-          hint="Optional. 24-hour, like 10:12."
+          hint={
+            isFlight
+              ? "Optional. Local time at the departure airport, 24-hour, like 10:05."
+              : "Optional. 24-hour, like 10:12."
+          }
           testID="leg-start"
         />
 
@@ -561,13 +704,21 @@ function LegForm({
             label="Arrives at"
             value={arrival}
             onChange={setArrival}
-            hint="An arrival before the start is the next day."
+            hint={
+              isFlight
+                ? "Local time at the arrival airport. Needs both time zones."
+                : "An arrival before the start is the next day."
+            }
             error={arrivalProblem}
             testID="leg-arrival"
           />
         )}
         <Text style={styles.small} testID="leg-length-said">
-          {length === null ? `Length: ${NOT_ENTERED}` : `Length: ${formatMinutes(length)}`}
+          {arrivalGiven
+            ? "Length: worked out from the arrival time when you save"
+            : length === null
+              ? `Length: ${NOT_ENTERED}`
+              : `Length: ${formatMinutes(length)}`}
         </Text>
 
         {multiCity || journey ? (

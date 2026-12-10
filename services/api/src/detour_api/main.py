@@ -34,6 +34,7 @@ from detour_api.routers import (
     regions,
     restaurants,
     search,
+    timezones,
     trips,
     user_places,
 )
@@ -163,6 +164,7 @@ def create_app(
     app.include_router(regions.router)
     app.include_router(images.router)
     app.include_router(search.router)
+    app.include_router(timezones.router)
     app.include_router(exchange.router)
     app.include_router(trips.router)
     app.include_router(itineraries.router)

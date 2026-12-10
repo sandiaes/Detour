@@ -296,7 +296,7 @@ def _write_plan(conn: Connection, person_id: uuid.UUID, trip: Trip, days: list[F
                     day.day_index,
                     ItemCreate(
                         type="transport",
-                        transport=it.transport,
+                        transport=it.transport.as_entered(),
                         start_time=it.start_time,
                         duration_minutes=it.duration_minutes,
                         # In the file's order: a journey leg would otherwise go first.

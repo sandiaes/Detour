@@ -214,3 +214,12 @@ class RegionCatalog(BaseModel):
 
 class ImportRequest(BaseModel):
     gazetteer: bool = Field(default=True, description="Also import the GeoNames cities first")
+
+
+class TimezoneSuggestion(BaseModel):
+    """The time zone of the nearest city of the gazetteer (ADR 035 decision 4, step 1). A
+    suggestion only: the app shows it and the user confirms it before it is stored."""
+
+    timezone: str = Field(description="An IANA zone name from GeoNames, for example Europe/Rome")
+    city_name: str
+    distance_m: int = Field(ge=0, description="From the given point to that city")

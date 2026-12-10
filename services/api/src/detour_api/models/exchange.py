@@ -7,6 +7,10 @@ data. ``format_version`` is a promise: version 1 keeps importing.
 Version 2 (ADR 032, 2026-11-16) adds transport legs (a stop of kind ``transport``, with no point
 and possibly no length), the trip's stays (ADR 030) and its Car choice. A version 1 file is read as
 before: no legs, no stays, and a car.
+
+Version 3 (ADR 035, 2026-12) adds flights: a transport stop of mode ``flight`` may carry its
+``flight`` object (airline code, number, airports, time zones). Versions 1 and 2 keep importing.
+Reminder settings, flight status and alert events are not in the file.
 """
 
 from datetime import date, datetime, time
@@ -18,7 +22,7 @@ from detour_api.models.common import Latitude, Longitude, StrictModel
 from detour_api.models.trips import TransportInfo
 
 FORMAT: Literal["detour-trip"] = "detour-trip"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 MAX_STAYS = 30
 MAX_TRIPS_PER_FILE = 100
 MAX_DAYS = 30
@@ -66,7 +70,9 @@ class FileItem(StrictModel):
     duration_is_user: bool = False
     locked: bool = False
     transport: TransportInfo | None = Field(
-        default=None, description="Version 2: what the user entered for a transport leg"
+        default=None,
+        description="Version 2: what the user entered for a transport leg; version 3: a flight "
+        "carries its flight object",
     )
 
     @model_validator(mode="after")

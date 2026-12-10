@@ -45,7 +45,8 @@ language model) are in the [product brief](product-brief.md), section 8.
 | Export files are not encrypted | Keep them private ([`privacy.md`](privacy.md)) |
 | A reinstall is a new installation: old trips are not visible | Import the backup file |
 | The database has no backups of its own (Supabase Free) | The daily "Back up app data" workflow, when Actions runs |
-| Trip files made before 2026-11-16 (version 1) carry no stays, transport legs or Car choice | An import of such a file has a car and no stays; files exported now (version 2) carry all three (ADR 032) |
+| Trip files made before 2026-11-16 (version 1) carry no stays, transport legs or Car choice | An import of such a file has a car and no stays; files exported now (version 3) carry all three (ADR 032) |
+| A flight is typed by hand: its airline code, number and airports are checked for how they are written, not that they exist; a time zone is proposed from the place picked (within 100 km of a known city) or from the home airport (LIS), and is otherwise picked from a list | No airport table and no flight lookup yet (ADR 035); the home airport cannot be changed on the phone yet, and there is no check-in reminder, status or alert until the next steps are built |
 
 ## Hosting
 

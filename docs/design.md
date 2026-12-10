@@ -369,6 +369,12 @@ not asked; it is the destination.
   min · 10:12 to 11:42 ———", or "Train · time not entered" when the user left the length out. The row
   is a 48 dp touch target with the focus ring and opens the leg; its spoken label names the mode,
   from, to, times and "Entered by you". No computed travel line is drawn across it.
+- **A flight** (ADR 035) is the same row with the plane icon: "——— (plane icon) Flight TP 1234 ·
+  LIS → FCO · 10:05 to 13:55 Rome time ———" (the arrival is the clock at the arrival airport, as the
+  server worked it out). Landing on another local date reads "23:00, arrives 03:00 on Sun 2 May,
+  local time"; without both time zones the times are start and length and the row adds "time zones
+  not set". No length is written in the row (the clock difference would mislead across zones); the
+  spoken label has it ("2 h 50 min").
 - **Travel between stops** is written into a hairline: a line, "Walk · 3 min · 170 m" in muted caption,
   a line. A stop row has no hairline of its own, so that travel line is the only divider between two stops. No Routed or Estimated tag (the spoken label still says when a time is an estimate).
 - **Type sizes here are small** (name 14, details 13) so more stops show at once.
@@ -388,7 +394,7 @@ Small, flat and quiet (screen 03's discs, without the heavy rings):
 | Sight | 26 dp teal disc, white number, 2 px white edge, a light shadow |
 | Place to eat | the same size, orange, rounded-square instead of round |
 | Travel to a new base city | the same size, navy, rounded-square, a transport icon |
-| Transport you entered (ADR 032) | the same navy square with the leg's mode icon (train, bus, metro, ferry, taxi, walk, other), at the middle of its line |
+| Transport you entered (ADR 032) | the same navy square with the leg's mode icon (train, bus, metro, ferry, taxi, walk, flight, other), at the middle of its line |
 | Selected | 34 dp, navy, white edge |
 | Lines | 2 px grey; solid when routed, dashed when estimated; straight, not the road path. A leg the user entered: 2 px in the text colour, straight from its from-point to its to-point (an end typed by hand borrows the neighbouring stop; none drawn when neither end is known) |
 
@@ -454,7 +460,7 @@ for a restaurant and 45 min for a café (*proposed*).
 **Add transport** (ADR 032; the Add sheet's "Transport" row, "A train, bus or ferry you took or will
 take, entered by you", and a leg's own row in the day list): a compact header and one line saying
 Detour does not look up timetables. Then drop-downs and fields: **How** (Train, Bus, Metro or tram,
-Ferry, Taxi or ride, Walk, Other, each with its icon), **From** and **To** (in this order: the trip's
+Ferry, Taxi or ride, Walk, Flight, Other, each with its icon), **From** and **To** (in this order: the trip's
 cities, its stays, the day's stops, then "Type a name" for a station or port, which has no point), **Day**, **Leaves at**
 (the time field, optional), a two-part control **How long** / **Arrives at** (the length field with a
 "Not known" pill, or an arrival time; one before the start is the next day), a line saying the length
@@ -466,6 +472,13 @@ times"); if it leaves before the stop before it ends, an error names that stop a
 "Add transport" (`primary`), Cancel; when changing a leg also "Attach a document" (a
 journey link by day and name, kind Transport) and a red ghost "Remove this transport" with a
 confirmation sheet. No price, operator, seat or booking field (ADR 017).
+For **Flight**, a group "Flight" follows From and To: **Airline** (2 characters) and **Flight
+number** side by side, **From airport** and **To airport** (3 letters, capitals; the home airport,
+Lisbon, is filled in as From, or as To on the trip's last day), and **Time zone at departure** and
+**Time zone at arrival**, each a drop-down: the proposal with where it came from ("Proposed from
+your home airport, LIS"), "Choose another time zone" (a search of the list: "rome", "new york"),
+and "Not set". A zone is shown before it is saved. The leg is entered by **Arrives at** (local at
+the arrival airport) by default; the server works the length out, and the line says so.
 
 ### Documents (screens 15, 16)
 

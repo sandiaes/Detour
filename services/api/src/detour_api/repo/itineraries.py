@@ -10,13 +10,15 @@ A transfer that no longer joins two consecutive items of a day is deleted, so a 
 is never shown. Each hand edit keeps the version it replaces (``app.itinerary_version``).
 """
 
+import json
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
 
 from detour_api.errors import ApiError, conflict, invalid, not_found
+from detour_api.flights import times as flight_times
 from detour_api.models.common import PlaceName
 from detour_api.models.trips import (
     Arrival,
@@ -48,7 +50,8 @@ _ITEM_COLUMNS = """
     i.id, i.day_id, i.position, i.type, i.place_id, i.user_place_id, i.display_name,
     ST_Y(i.display_point) AS lat, ST_X(i.display_point) AS lon, i.start_time, i.end_time,
     i.duration_minutes, i.duration_source, i.origin, i.locked, i.reasons, i.transport,
-    up.kind AS r_venue, gp.default_visit_minutes AS g_default, gp.category AS g_category
+    up.kind AS r_venue, gp.default_visit_minutes AS g_default, gp.category AS g_category,
+    d.date AS day_date
 """
 # The kind of a restaurant or cafe stop is read from the user's place at read time (ADR 026).
 _ITEM_JOINS = """
@@ -190,7 +193,13 @@ def _item(row: Any, transfer: Transfer | None = None) -> Item:
             if row.type == "meal"
             else None
         ),
-        transport=None if row.transport is None else TransportInfo(**row.transport),
+        transport=(
+            None
+            if row.transport is None
+            else flight_times.annotate(
+                TransportInfo(**row.transport), row.day_date, row.start_time, row.duration_minutes
+            )
+        ),
     )
 
 
@@ -427,7 +436,8 @@ def _day_context(
     """Lock the day row and return it with the trip status; 404 if it is not the caller's."""
     row = conn.execute(
         text(
-            "SELECT d.id AS day_id, d.itinerary_id, t.status AS trip_status FROM app.itinerary_day d"
+            "SELECT d.id AS day_id, d.itinerary_id, d.date AS day_date, t.status AS trip_status"
+            " FROM app.itinerary_day d"
             " JOIN app.itinerary it ON it.id = d.itinerary_id JOIN app.trip t ON t.id = it.trip_id"
             " WHERE d.itinerary_id = :i AND d.day_index = :n AND EXISTS (SELECT 1 FROM app.trip_member tm WHERE tm.trip_id = t.id AND tm.person_id = :inst)"
             " FOR UPDATE OF d"
@@ -461,6 +471,44 @@ def _end_time(start: time | None, minutes: int | None, *, transport: bool = Fals
             return None
         raise invalid("crosses_midnight", "an item must end on the same day it starts")
     return end.time()
+
+
+def _flight_length(
+    transport: TransportInfo | None, day: date | None, start: time | None
+) -> int | None:
+    """The real length of a flight whose arrival clock time the user gave (ADR 035 decision 5).
+    None when no arrival time was given. The elapsed time needs both zones, the day and the start."""
+    flight = None if transport is None else transport.flight
+    if flight is None or flight.arrival_time is None:
+        return None
+    minutes = flight_times.minutes_to_arrival_clock(
+        day, start, flight.departure_tz, flight.arrival_tz, flight.arrival_time
+    )
+    if minutes is None:
+        raise invalid(
+            "arrival_needs_zones",
+            "an arrival time needs the departure time and both time zones: enter the length "
+            "instead, or set the zones",
+        )
+    if minutes > flight_times.MAX_FLIGHT_MINUTES:
+        raise invalid("flight_too_long", "a flight is at most 24 hours: enter its length instead")
+    return minutes
+
+
+def _leg_end(
+    start: time | None, minutes: int | None, transport: TransportInfo | None, day: date | None
+) -> time | None:
+    """The end of a transport leg on the plan. A flight with both time zones ends at the arrival
+    clock time in the arrival zone, or has no end when it lands on a later local date or at an
+    earlier clock time (ADR 035 decision 5); every other leg ends at start + length (ADR 032)."""
+    flight = None if transport is None else transport.flight
+    if flight is not None:
+        applies, end = flight_times.plan_end(
+            day, start, minutes, flight.departure_tz, flight.arrival_tz
+        )
+        if applies:
+            return end
+    return _end_time(start, minutes, transport=True)
 
 
 def _minute(t: time) -> int:
@@ -598,13 +646,18 @@ def create_item(
     elif default_minutes is not None:
         minutes, source = default_minutes, "category_default"
     elif leg:
-        minutes, source = None, "user"  # a length the user did not enter is unknown (ADR 032)
+        # A flight's arrival clock time gives its real length; otherwise unknown (ADR 032, 035).
+        minutes, source = _flight_length(body.transport, ctx.day_date, body.start_time), "user"
     else:
         raise invalid(
             "duration_required",
             "duration_minutes is required: no default duration is known for this place",
         )
-    end = _end_time(body.start_time, minutes, transport=leg)
+    end = (
+        _leg_end(body.start_time, minutes, body.transport, ctx.day_date)
+        if leg
+        else _end_time(body.start_time, minutes)
+    )
 
     count = conn.execute(
         text("SELECT count(*) FROM app.itinerary_item WHERE day_id = :d"), {"d": ctx.day_id}
@@ -653,7 +706,7 @@ def create_item(
             "source": source,
             # A leg is fixed (ADR 032): Optimize and recalculation never move it.
             "locked": True if leg else body.locked,
-            "transport": None if body.transport is None else body.transport.model_dump_json(),
+            "transport": None if body.transport is None else json.dumps(body.transport.stored()),
         },
     )
     drop_stale_transfers(conn, [ctx.day_id])
@@ -697,7 +750,7 @@ def update_item(
         text(
             "SELECT i.id, i.day_id, i.position, i.type, i.start_time, i.duration_minutes,"
             " i.duration_source, i.place_id, i.user_place_id, i.transport, d.itinerary_id,"
-            " d.day_index,"
+            " d.day_index, d.date AS day_date,"
             " t.status AS trip_status"
             " FROM app.itinerary_item i JOIN app.itinerary_day d ON d.id = i.day_id"
             " JOIN app.itinerary it ON it.id = d.itinerary_id JOIN app.trip t ON t.id = it.trip_id"
@@ -727,20 +780,38 @@ def update_item(
             raise invalid("duration_required", "duration_minutes cannot be cleared")
         minutes, source = body.duration_minutes, "user"
     start = body.start_time if "start_time" in changed else row.start_time
-    end = _end_time(start, minutes, transport=leg)
 
     target_day_id = row.day_id
+    target_date = row.day_date
     if "day_index" in changed and body.day_index is not None and body.day_index != row.day_index:
         target = conn.execute(
             text(
-                "SELECT id FROM app.itinerary_day WHERE itinerary_id = :i AND day_index = :n FOR UPDATE"
+                "SELECT id, date FROM app.itinerary_day"
+                " WHERE itinerary_id = :i AND day_index = :n FOR UPDATE"
             ),
             {"i": row.itinerary_id, "n": body.day_index},
         ).first()
         if target is None:
             raise invalid("bad_day", "day_index is not a day of this itinerary")
         target_day_id = target.id
+        target_date = target.date
     moving_day = target_day_id != row.day_id
+
+    # The leg as it will be: what the user entered now, else what is stored.
+    transport = (
+        body.transport
+        if "transport" in changed and body.transport is not None
+        else (TransportInfo(**row.transport) if row.transport is not None else None)
+    )
+    if (
+        leg
+        and "duration_minutes" not in changed
+        and "transport" in changed
+        and (from_arrival := _flight_length(transport, target_date, start)) is not None
+    ):
+        # A flight saved with an arrival time: its length follows from it (ADR 035).
+        minutes, source = from_arrival, "user"
+    end = _leg_end(start, minutes, transport, target_date) if leg else _end_time(start, minutes)
 
     if moving_day or ("position" in changed and body.position is not None):
         count = conn.execute(
@@ -794,7 +865,7 @@ def update_item(
         params["locked"] = body.locked
     if "transport" in changed and body.transport is not None:
         sets += ["transport = CAST(:transport AS jsonb)", "display_name = :name"]
-        params["transport"] = body.transport.model_dump_json()
+        params["transport"] = json.dumps(body.transport.stored())
         params["name"] = body.transport.display_name()
     conn.execute(text(f"UPDATE app.itinerary_item SET {', '.join(sets)} WHERE id = :i"), params)
     drop_stale_transfers(conn, [row.day_id, target_day_id])

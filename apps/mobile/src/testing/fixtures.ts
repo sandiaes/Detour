@@ -606,3 +606,43 @@ export function makeLeg(
     ...over,
   } as Item;
 }
+
+/** A flight the user entered (ADR 035): Lisbon 21:00 to Rome, 2 h 50 elapsed, so 23:50 in Rome. The
+ * instants and the arrival clock are the server's read-only values. */
+export function makeFlight(
+  over: Partial<Item> = {},
+  flight: Partial<NonNullable<NonNullable<Item["transport"]>["flight"]>> = {},
+): Item {
+  return makeLeg(
+    {
+      id: "fl1",
+      display_name: "Flight to Rome",
+      start_time: "21:00:00",
+      end_time: "23:50:00",
+      duration_minutes: 170,
+      ...over,
+    },
+    {
+      mode: "flight",
+      from_name: "Lisbon",
+      from_lat: 38.77,
+      from_lon: -9.13,
+      to_name: "Rome",
+      to_lat: null,
+      to_lon: null,
+      flight: {
+        carrier: "TP",
+        number: "1234",
+        from_airport: "LIS",
+        to_airport: "FCO",
+        departure_tz: "Europe/Lisbon",
+        arrival_tz: "Europe/Rome",
+        departure_at: "2027-05-01T20:00:00Z",
+        arrival_at: "2027-05-01T22:50:00Z",
+        arrival_time: "23:50:00",
+        arrival_date: "2027-05-01",
+        ...flight,
+      },
+    },
+  );
+}

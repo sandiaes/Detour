@@ -91,7 +91,7 @@ def test_a_hand_made_trip_survives_the_round_trip(api_env: ApiEnv) -> None:
     before = _stops(api_env, trip["id"])
 
     file = _export(api_env, trip)
-    assert file["format"] == "detour-trip" and file["format_version"] == 2
+    assert file["format"] == "detour-trip" and file["format_version"] == 3
     assert [len(d["items"]) for d in file["trips"][0]["days"]] == [2, 1]
 
     r = _import(api_env, file)
@@ -240,7 +240,7 @@ def test_a_trip_can_be_exported_only_by_its_owner(api_env: ApiEnv) -> None:
 
 def test_a_file_from_a_newer_version_is_refused(api_env: ApiEnv) -> None:
     file = _export(api_env)
-    file["format_version"] = 3
+    file["format_version"] = 4
     r = _import(api_env, file)
     assert r.status_code == 422 and r.json()["code"] == "format_too_new"
 

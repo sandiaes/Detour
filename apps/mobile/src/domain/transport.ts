@@ -1,7 +1,8 @@
 import type { Day, Item, TransportInfo } from "@detour/shared";
 
 import type { IconName } from "../components/ds/Icon";
-import { formatClock, formatMinutes } from "../util/format";
+import { formatClock, formatDate, formatMinutes } from "../util/format";
+import { airportsLine, flightLabel, zoneTimeName } from "./flights";
 import { clockOf, minutesOf } from "./itinerary";
 
 // Transport legs the user enters by hand (ADR 032): how they actually travelled, never computed.
@@ -17,6 +18,7 @@ export const TRANSPORT_MODES: TransportMode[] = [
   "ferry",
   "taxi",
   "walk",
+  "flight",
   "other",
 ];
 
@@ -28,6 +30,7 @@ export const MODE_LABEL: Record<TransportMode, string> = {
   ferry: "Ferry",
   taxi: "Taxi or ride",
   walk: "Walk",
+  flight: "Flight",
   other: "Transport",
 };
 
@@ -38,6 +41,7 @@ export const MODE_ICON: Record<TransportMode, IconName> = {
   ferry: "ferry",
   taxi: "taxi",
   walk: "walk",
+  flight: "flight",
   other: "route",
 };
 
@@ -54,10 +58,26 @@ export function arrivalMinute(item: Item): number | null {
   return start + item.duration_minutes;
 }
 
+/** A flight's times, written from what the server worked out (ADR 035 decision 5): the arrival
+ * clock in the arrival zone, "10:05 to 13:55 Rome time", or "23:00, arrives 03:00 on 16 Jan, local
+ * time" when it lands on another local date. Null when the server could not work it out (a zone or
+ * the length is missing): the plain start-and-length times then apply. */
+function flightTimes(item: Item): string | null {
+  const flight = item.transport?.flight;
+  const start = formatClock(item.start_time);
+  if (!flight || !start || !flight.arrival_time || !flight.arrival_date) return null;
+  const arrives = formatClock(flight.arrival_time) as string;
+  if (item.end_time)
+    return `${start} to ${arrives} ${zoneTimeName(flight.arrival_tz) ?? ""}`.trim();
+  return `${start}, arrives ${arrives} on ${formatDate(flight.arrival_date, false)}, local time`;
+}
+
 /** "10:12 to 11:42", "22:30 to 07:10 the next day", "from 10:12", or null without a time. */
 export function legTimes(item: Item): string | null {
   const start = formatClock(item.start_time);
   if (!start) return null;
+  const flight = flightTimes(item);
+  if (flight) return flight;
   const end = arrivalMinute(item);
   if (end === null) return `from ${start}`;
   const clock = `${String(Math.floor(end / 60) % 24).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
@@ -67,6 +87,7 @@ export function legTimes(item: Item): string | null {
 /** The line in a day's list: "Train · 1 h 30 min · 10:12 to 11:42" or "Train · time not entered". */
 export function legLine(item: Item): string {
   if (!isLeg(item)) return item.display_name;
+  if (item.transport.mode === "flight") return flightLine(item);
   const parts = [MODE_LABEL[item.transport.mode]];
   parts.push(item.duration_minutes === null ? NOT_ENTERED : formatMinutes(item.duration_minutes));
   const times = legTimes(item);
@@ -74,10 +95,28 @@ export function legLine(item: Item): string {
   return parts.join(" · ");
 }
 
+const ZONES_NOT_SET = "time zones not set";
+
+/** The flight's line in a day's list (ADR 035): "Flight TP 1234 · LIS → FCO · 10:05 to 13:55
+ * Rome time". Without both zones the times are start and length, and the row says so. */
+export function flightLine(item: Item & { transport: TransportInfo }): string {
+  const f = item.transport.flight;
+  const label = flightLabel(f);
+  const parts = [label ? `Flight ${label}` : "Flight"];
+  const airports = airportsLine(f);
+  if (airports) parts.push(airports);
+  if (item.duration_minutes === null) parts.push(NOT_ENTERED);
+  const times = legTimes(item);
+  if (times) parts.push(times);
+  if (times && !(f?.departure_tz && f.arrival_tz)) parts.push(ZONES_NOT_SET);
+  return parts.join(" · ");
+}
+
 /** What a screen reader hears for a leg. */
 export function legSentence(item: Item): string {
   if (!isLeg(item)) return item.display_name;
   const t = item.transport;
+  if (t.mode === "flight") return flightSentence(item as Item & { transport: TransportInfo });
   const length =
     item.duration_minutes === null
       ? "Length not entered"
@@ -86,6 +125,24 @@ export function legSentence(item: Item): string {
   return (
     `${MODE_LABEL[t.mode]} from ${t.from_name} to ${t.to_name}. ${length}.` +
     `${times ? ` ${times}.` : " Time not set."}${t.note ? ` Note: ${t.note}.` : ""} Entered by you.`
+  );
+}
+
+function flightSentence(item: Item & { transport: TransportInfo }): string {
+  const t = item.transport;
+  const f = t.flight;
+  const label = flightLabel(f);
+  const end = (name: string, code: string | null | undefined) =>
+    code ? `${name} (${code})` : name;
+  const length =
+    item.duration_minutes === null ? "Length not entered" : formatMinutes(item.duration_minutes);
+  const times = legTimes(item);
+  const zones = times && !(f?.departure_tz && f.arrival_tz) ? ` ${ZONES_NOT_SET}.` : "";
+  return (
+    `Flight${label ? ` ${label}` : ""} from ${end(t.from_name, f?.from_airport)} to ` +
+    `${end(t.to_name, f?.to_airport)}. ${length}.` +
+    `${times ? ` ${times}.` : " Time not set."}${zones}${t.note ? ` Note: ${t.note}.` : ""} ` +
+    "Entered by you."
   );
 }
 
