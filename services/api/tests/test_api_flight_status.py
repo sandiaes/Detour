@@ -119,12 +119,18 @@ class StatusEnv:
     def read(
         self, trip: dict[str, Any], leg: dict[str, Any], headers: dict[str, str] | None = None
     ) -> httpx.Response:
-        return self.client.get(self.url(trip, leg), headers=headers or self.headers)
+        response: httpx.Response = self.client.get(
+            self.url(trip, leg), headers=headers or self.headers
+        )
+        return response
 
     def refresh(
         self, trip: dict[str, Any], leg: dict[str, Any], headers: dict[str, str] | None = None
     ) -> httpx.Response:
-        return self.client.post(self.url(trip, leg, "/refresh"), headers=headers or self.headers)
+        response: httpx.Response = self.client.post(
+            self.url(trip, leg, "/refresh"), headers=headers or self.headers
+        )
+        return response
 
     def spend(self, rows: list[tuple[int, int]]) -> None:
         """Calls already made: (days ago, calls)."""
