@@ -479,6 +479,16 @@ aviationstack**, nothing was checked on a device and there is no migration (the 
    answer (the time basis, how far ahead the Free plan reaches, what a cancelled or gate-less record
    really looks like).
 
+## Step 5 (2026-12-10): what changed here
+
+The poller of ADR 037 is built ("Step 5 as built" there). For this ADR: the schedule of decision 8
+is in `flights/schedule.py`; `next_check_at` is now set by every answer, the poller's and a
+refresh's, so `stale` (decision 11) is live and a refresh satisfies the checks it overtakes (step
+4's item 3 said a refresh kept the row's `next_check_at`); a flight costs at most six scheduled
+calls; a failed scheduled call is one attempt (decision 9), noted in migration `0031`'s `polls`,
+`last_attempt_at` and `result = 'pending'`; and the retention of decision 7 is enforced on every
+run, including "as soon as no leg refers to it".
+
 ## Sources (read 2026-12-09)
 
 | Page | Read |

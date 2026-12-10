@@ -169,6 +169,10 @@ class Settings(BaseSettings):
     aviationstack_monthly_budget: int = Field(default=95, ge=0)
     aviationstack_refresh_reserve: int = Field(default=5, ge=0)
     aviationstack_daily_budget: int = Field(default=20, ge=0)
+    # The flight poller (ADR 037): a task inside the API that checks flights on ADR 036's
+    # schedule. It runs only with a key; this switch turns it off without removing the key
+    # ("Refresh now" keeps working). It never runs in tests unless a test starts it.
+    flight_poller_enabled: bool = True
 
     # Plan generation (Phase 4, ADR 014). Whether it may ask the routing provider for the
     # transfers a plan uses (cached times are always read), and the total time it may spend
