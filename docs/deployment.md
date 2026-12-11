@@ -52,6 +52,7 @@ Secrets are never committed. Nothing in this repository is a secret.
 | `DETOUR_DATABASE_URL` | Render, service Environment tab | the API |
 | `DETOUR_TOKEN_SECRET` | Render generates it (Environment tab) | the API; signs installation tokens |
 | `DETOUR_AVIATIONSTACK_KEY` | Render, Environment tab, **only there** (ADR 036) | the flight-status adapter; without it the feature is off |
+| `DETOUR_FLIGHT_STATUS_PERSON_IDS` | Render, Environment tab (not a secret) | whose trips may use flight status and alerts: your person id and your partner's, comma-separated; empty means every trip (see below) |
 | `DETOUR_FCM_SERVICE_ACCOUNT_JSON`, `DETOUR_FCM_PROJECT_ID` | Render, Environment tab, **only there** (ADR 037) | push for flight alerts; without the key nothing is sent and the app's switch says so |
 | `DETOUR_GOOGLE_SERVICES_JSON` (repository **secret**) | GitHub, Settings, Secrets and variables, Actions, **Secrets** | the APK build writes it to a temporary file and deletes it; without it the APK cannot get a push token |
 | `DETOUR_API_URL` (repository variable) | GitHub, Settings, Secrets and variables, Actions, **Variables** | the APK build; it is a public address, not a secret |
@@ -321,17 +322,27 @@ call per flight when it wakes. `DETOUR_FLIGHT_POLLER_ENABLED=false` stops the po
 1. Create a free aviationstack account and copy the access key from the account dashboard. The Free
    plan is 100 requests a month; the owner chose to treat Detour as personal use of it (ADR 036,
    decision 19).
-2. Render, the service's **Environment** tab: add `DETOUR_AVIATIONSTACK_KEY` with the key. **Nowhere
+2. **First, whose trips may use it** (the review of 2026-12-11, `docs/security.md` section 2.2). Open the
+   app, **More, Settings**, and copy the **Person** line (the same on each of your phones); do the
+   same on your partner's phone. On
+   Render set `DETOUR_FLIGHT_STATUS_PERSON_IDS` to the two ids separated by a comma. Then only trips
+   one of you is a member of are polled, refreshed, shown and alerted; a trip of anyone else who
+   registers with the API reads "Flight status is not set up on this server". Without it, anyone who
+   learns the API's address can spend the month's 100 calls and steer the status of a flight you
+   share with them, and the API logs `flight_status_open_to_every_trip` at start.
+3. Render, the service's **Environment** tab: add `DETOUR_AVIATIONSTACK_KEY` with the key. **Nowhere
    else**: not GitHub (no workflow calls aviationstack), not `.env.example`, not a chat. The
    other `DETOUR_AVIATIONSTACK_*` names in `.env.example` are optional limits with the defaults of
-   ADR 036 (95 scheduled calls and 5 refreshes in any 31 days, 20 a day, 8 s timeout).
-3. **If the key leaks** (a log line, a screenshot, a commit): the documentation says "You can always
+   ADR 036 (95 scheduled calls and 5 refreshes in any 31 days, 20 a day, 8 s timeout); "Refresh
+   now" is also limited to 6 an hour per phone (`DETOUR_FLIGHT_REFRESHES_PER_HOUR`,
+   `DETOUR_FLIGHT_REFRESH_BURST`).
+4. **If the key leaks** (a log line, a screenshot, a commit): the documentation says "You can always
    generate a new key using your account dashboard" (read 2026-12-10,
    <https://docs.apilayer.com/aviationstack/docs/getting-started>; each account has one key, so the
    old one stops working when it is replaced, which that page does not say in so many words).
    Generate the new key in the dashboard, replace the variable on Render, and the service restarts.
    Redaction in the logs is a second line of defence, not a reason to be careless with the key.
-4. Check (step 4): without the key a flight's status in the app reads "Flight status is not set up on
+5. Check (step 4): without the key a flight's status in the app reads "Flight status is not set up on
    this server." With it, a flight within 6 hours of its departure shows **Refresh**; one press makes
    one call, counted in `app.provider_usage` (`provider = 'aviationstack'`), and the status appears
    with "updated 14:32 · aviationstack". Do not press it more than you need: the Free plan has

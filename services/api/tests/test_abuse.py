@@ -110,3 +110,44 @@ def test_typing_codes_is_limited_per_phone_and_for_the_service() -> None:
     assert limiter.check("POST", path, f"Bearer {b}") == 0.0
     assert limiter.check("POST", path, f"Bearer {b}") == 0.0
     assert limiter.check("POST", path, f"Bearer {b}") > 0  # the service's seven are used up
+
+
+def test_refresh_now_has_a_small_bucket_per_phone() -> None:
+    """Step 7 review: each refresh may spend one of the flight provider's 100 calls a month."""
+    clock = Clock()
+    limiter = RequestLimiter(
+        _settings(flight_refreshes_per_hour=6, flight_refresh_burst=2), now=clock
+    )
+    _, a = issue_token(SECRET.encode())
+    _, b = issue_token(SECRET.encode())
+    refresh = "/v1/trips/t1/flights/f1/status/refresh"
+    assert limiter.check("POST", refresh, f"Bearer {a}") == 0.0
+    # Any flight of any trip draws on the same bucket of the phone.
+    assert limiter.check("POST", "/v1/trips/t2/flights/f9/status/refresh", f"Bearer {a}") == 0.0
+    wait = limiter.check("POST", refresh, f"Bearer {a}")
+    assert 0 < wait <= 600  # one refresh every 10 minutes
+    # Reading the status, or anything else, is not held up; another phone has its own bucket.
+    assert limiter.check("GET", "/v1/trips/t1/flights/f1/status", f"Bearer {a}") == 0.0
+    assert limiter.check("POST", "/v1/trips/t1/items", f"Bearer {a}") == 0.0
+    assert limiter.check("POST", refresh, f"Bearer {b}") == 0.0
+    clock.t += 600
+    assert limiter.check("POST", refresh, f"Bearer {a}") == 0.0
+
+
+def test_an_over_eager_refresh_gets_429() -> None:
+    settings = _settings(flight_refresh_burst=1)
+    with TestClient(create_app(settings)) as client:
+        auth = {"Authorization": f"Bearer {client.post('/v1/installations').json()['token']}"}
+        url = "/v1/trips/00000000-0000-0000-0000-000000000001/flights/00000000-0000-0000-0000-000000000002/status/refresh"
+        assert client.post(url, headers=auth).status_code != 429  # no database: not a limit
+        refused = client.post(url, headers=auth)
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "rate_limited"
+    assert int(refused.headers["Retry-After"]) >= 1
+
+
+def test_the_flight_status_people_are_read_from_a_comma_separated_list() -> None:
+    one, two = "6f1c1b7e-8a43-4c1e-9d8e-0a1b2c3d4e5f", "0c3a9f5e-2d71-4b8a-a6f0-9e8d7c6b5a4f"
+    settings = _settings(flight_status_person_ids=f" {one}, not-an-id ,{two},")
+    assert {str(p) for p in settings.flight_status_people} == {one, two}
+    assert _settings().flight_status_people == frozenset()

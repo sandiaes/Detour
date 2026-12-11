@@ -157,9 +157,21 @@ def _view(
 
 
 def read_status(
-    engine: Engine, settings: Settings, client: AviationstackClient, leg: FlightLeg, now: datetime
+    engine: Engine,
+    settings: Settings,
+    client: AviationstackClient,
+    leg: FlightLeg,
+    now: datetime,
+    *,
+    allowed: bool = True,
 ) -> FlightStatusView:
-    """The cached status at once. No call to the provider is made, whatever the cache holds."""
+    """The cached status at once. No call to the provider is made, whatever the cache holds.
+
+    A trip that may not use flight status (``allowed`` false, ``flights/access.py``) reads as not
+    set up, and the shared cache is not looked at: it would tell a stranger that someone on this
+    server holds the flight."""
+    if not allowed:
+        return _view(leg, None, now, resume=None, problem="not_set_up")
     cached = status_cache.get(engine, leg.carrier, leg.number, leg.departure_date)
     problem = client.problem()
     # With no key there is no budget to speak of; do not read the counter for nothing.
@@ -183,6 +195,8 @@ def refresh_status(
     client: AviationstackClient,
     leg: FlightLeg,
     clock: Callable[[], datetime],
+    *,
+    allowed: bool = True,
 ) -> FlightStatusView:
     """One call to the provider for this flight, then the cache holds its answer.
 
@@ -191,8 +205,12 @@ def refresh_status(
     day's calls are spent; 503 ``flight_status_unavailable`` (``reason``: see
     :class:`~detour_api.models.flights.FlightStatusErrorBody`) when the provider cannot be asked,
     in which case the cache is left as it was. A cache younger than 15 minutes is returned without
-    a call: that is also what the second of two phones gets.
+    a call: that is also what the second of two phones gets. A trip that may not use flight status
+    (``allowed`` false) gets 503 ``flight_status_unavailable`` with ``reason`` ``not_set_up``, as
+    on a server with no key, before anything else is looked at.
     """
+    if not allowed:
+        raise _unavailable("not_set_up")
     blocked = refresh_block(leg, clock())
     if blocked is not None:
         raise ApiError(

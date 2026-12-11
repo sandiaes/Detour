@@ -25,7 +25,7 @@ built" in ADR 036 names where the build chose a detail). **Step 5 built on 2026-
 and change detection, tests only, migration `0031` not yet run; "Step 5 as built" in ADR 037). **Step 6
 built on 2026-12-10** (push through FCM, tests only with a fake FCM client, no call ever made to
 Google, migration `0032` not yet run; "Step 6 as built" in ADR 037, with the owner's part in order).
-Step 7 (the review) is next.
+Step 7 (the review) is done, 2026-12-11 (ADR 037, "Step 7 review"). Step 8 is next.
 
 **What the owner asked for:** the basic flight features other trip apps have: flight status, gate
 changes, delays, cancellations and a check-in reminder. The comparison with TripIt, Lambus and the

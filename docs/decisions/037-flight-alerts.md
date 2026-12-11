@@ -241,7 +241,9 @@ Each Firebase page shows "Last updated 2026-12-09 UTC".
 ### 7. Privacy and documents
 
 15. **What leaves the server:** to Google, a push token, the notification text (flight number,
-    destination name, gate, delay) and the trip id and day. On the phone, Firebase keeps an
+    destination name, gate, delay) and the trip id and day. *(As built, step 7 review: the delay text
+    also names the departure, and the data carries the leg's id and the template's code; see "Step 7
+    review".)* On the phone, Firebase keeps an
     installation id "until the Firebase customer makes an API call to delete the ID": when a device
     is removed, the server cannot delete it, and the privacy text says so. `docs/privacy.md` says all
     this (the Google APIs Terms require a privacy policy) and says that alerts are off until
@@ -421,6 +423,30 @@ messages (a role or custom role with only the permission to send; read Google's 
 in the console, they were not checked here), download its key, and put the key's JSON in Render as `DETOUR_FCM_SERVICE_ACCOUNT_JSON` and the project id as
 `DETOUR_FCM_PROJECT_ID`; restrict the key in `google-services.json` to the Android app in Google
 Cloud's console (`docs/security.md`); run migration `0032`; build the APK again.
+
+## Step 7 review (2026-12-11): security and privacy of steps 3 to 6
+
+Reviewed with the repository's `security-review` and `code-review` skills, steps 3 to 6 together
+(ADR 036 and this ADR), tests only. What was checked, what was found and what changed:
+
+| Item | Finding | Change |
+|---|---|---|
+| The secret header | `docs/security.md` named "a secret header the owner's build sends" as the next step against strangers using the API. The APK is uploaded as an artifact of a public repository, so a header built into it is readable by anyone who downloads it: it would not protect the provider budget | None added. The budget is protected by the list of people below, which a stranger cannot join; `docs/security.md` says why |
+| Key and token redaction | Passes: the aviationstack key is only in the query string and every failure is raised outside the `except` that holds the URL; FCM logs only a reason, a status and a well-formed code; `logging.py` scrubs `access_key=`, Bearer, `ya29.`, JWTs, PEM keys and FCM tokens; the push token is a `SecretStr`, never returned or logged | None |
+| Authorisation of the endpoints | Passes: status and refresh check trip membership and that the item is a flight of that trip (404 otherwise); a phone sets or deletes only its own push token (403 `own_device_only`); alerts go only to people who are members when sent, and a `travellers` id that is not a member is ignored | None. A token saved by a second phone is taken from the first (accepted, `docs/security.md` 2.3b) |
+| Strangers and the shared flight | **Found:** anyone who registers could add the owner's flight to a trip of their own. Their leg, if it left earliest, was the one the poller used (its departure airport for `dep_iata`, its time for whether a change is still alerted), their Refresh could spend the calls, adding about 16 flights spent the poller's 95, and the shared cache told them whether someone here held a flight | **`DETOUR_FLIGHT_STATUS_PERSON_IDS`** (`flights/access.py`): when set, only trips one of the listed people is a member of are polled, refreshed, read from the cache and alerted; any other trip reads "not set up" (503 `not_set_up` on refresh, before anything is asked). Empty means every trip, as before, and the API logs `flight_status_open_to_every_trip` at start |
+| Abuse limits for Refresh (`abuse.py`) | **Found:** only the general 300 a minute per installation | A bucket of its own: 6 an hour per installation, burst 3 (`DETOUR_FLIGHT_REFRESHES_PER_HOUR`, `DETOUR_FLIGHT_REFRESH_BURST`) |
+| What leaves the server | To aviationstack: the key, `flight_iata` and `dep_iata`; no date, name or booking code. To Google: as decision 15, but **the privacy notice understated it** (the departure name in the delay text, the leg's id and the code in the data) | `docs/privacy.md`, decision 15 and the adapter's docstring now list every field; the aviationstack row of `docs/privacy.md` no longer says a call is made when a status is opened |
+| Encrypted backup of the new tables | Passes: the daily dump is the whole `app` schema (the four new tables included), encrypted with AES-256 before upload, the row counts too | None |
+| Workflows and the Firebase file | Passes: written with `printf` to the runner's temporary folder from the secret, checked as JSON with its errors discarded, deleted with `if: always()`, never printed; only `out/` (the APK and its badging) is uploaded. The APK itself carries the file's values, as every Firebase app does: restricting that API key stays an owner step | None |
+
+Tests: `test_refresh_now_has_a_small_bucket_per_phone`, `test_an_over_eager_refresh_gets_429`,
+`test_with_a_people_list_a_strangers_flight_reads_as_not_set_up`,
+`test_with_a_people_list_only_their_trips_decide_what_is_polled`,
+`test_with_a_people_list_a_strangers_copy_of_the_flight_is_not_told`.
+
+**Owner's part:** set `DETOUR_FLIGHT_STATUS_PERSON_IDS` on Render (your Person line and your
+partner's, More, Settings) before the aviationstack key (`docs/deployment.md`).
 
 ## Alternatives
 

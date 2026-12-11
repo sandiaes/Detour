@@ -173,6 +173,13 @@ class Settings(BaseSettings):
     # schedule. It runs only with a key; this switch turns it off without removing the key
     # ("Refresh now" keeps working). It never runs in tests unless a test starts it.
     flight_poller_enabled: bool = True
+    # Whose flights may spend the provider's calls (step 7 review): comma-separated person ids (the
+    # Person line of More, Settings in the app, the same on each of a person's phones).
+    # When set, only flights on trips that one of these people is a member of are polled,
+    # refreshed, shown from the shared cache and alerted; anyone else's flight reads "not set up".
+    # Empty: every trip, as before, so anyone who registers can spend the 100 calls a month and
+    # steer a flight the owner shares (docs/security.md).
+    flight_status_person_ids: str = ""
 
     # Flight alerts through Firebase Cloud Messaging (ADR 037, step 6): backend-side only, never
     # from tests, CI or the app. The service-account key lives in the hosting settings only
@@ -218,6 +225,11 @@ class Settings(BaseSettings):
     join_attempts_burst: int = Field(default=5, ge=1)
     join_attempts_service_per_hour: float = Field(default=20.0, gt=0)
     join_attempts_service_burst: int = Field(default=10, ge=1)
+    # "Refresh now" of a flight's status (ADR 036, step 7 review): per phone, on top of the limit
+    # above, because each one may spend one of the provider's 100 calls a month. A cache younger
+    # than 15 minutes is answered without a call, so a few an hour is all a traveller needs.
+    flight_refreshes_per_hour: float = Field(default=6.0, gt=0)
+    flight_refresh_burst: int = Field(default=3, ge=1)
 
     # Client configuration served by GET /v1/config. The app holds none of these as constants.
     config_version: str = "1"
@@ -305,13 +317,13 @@ class Settings(BaseSettings):
     @property
     def owner_installations(self) -> frozenset[uuid.UUID]:
         """The owner's installation ids; entries that are not UUIDs are ignored."""
-        found: set[uuid.UUID] = set()
-        for part in self.owner_installation_ids.split(","):
-            try:
-                found.add(uuid.UUID(part.strip()))
-            except ValueError:
-                continue
-        return frozenset(found)
+        return _uuids(self.owner_installation_ids)
+
+    @property
+    def flight_status_people(self) -> frozenset[uuid.UUID]:
+        """The people whose trips may use flight status; empty means everyone. Entries that are
+        not UUIDs are ignored."""
+        return _uuids(self.flight_status_person_ids)
 
     @property
     def token_secret_bytes(self) -> bytes:
@@ -322,3 +334,14 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def _uuids(raw: str) -> frozenset[uuid.UUID]:
+    """The UUIDs in a comma-separated list; anything else is ignored."""
+    found: set[uuid.UUID] = set()
+    for part in raw.split(","):
+        try:
+            found.add(uuid.UUID(part.strip()))
+        except ValueError:
+            continue
+    return frozenset(found)

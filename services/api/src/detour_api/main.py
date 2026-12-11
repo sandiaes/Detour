@@ -114,9 +114,13 @@ def create_app(
                 now,
                 interval=flight_poller_interval,
                 sender=app.state.push,
+                allowed=settings.flight_status_people,
             )
             poller.start()
         app.state.flight_poller = poller
+        if app.state.aviationstack.enabled and not settings.flight_status_people:
+            # Anyone who registers can then spend the provider's calls (docs/security.md).
+            log.warning("flight_status_open_to_every_trip")
         yield
         if poller is not None:
             await poller.stop()

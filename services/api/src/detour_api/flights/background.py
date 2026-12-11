@@ -28,7 +28,8 @@ flight's arrival, or as soon as no leg of any trip refers to the flight; its eve
 
 import asyncio
 import contextlib
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Set
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -43,7 +44,7 @@ from detour_api.adapters.aviationstack import (
     ProviderUnavailable,
 )
 from detour_api.adapters.fcm import PushSender
-from detour_api.flights import alerts, schedule, tracking
+from detour_api.flights import access, alerts, schedule, tracking
 from detour_api.flights import times as flight_times
 from detour_api.flights.tracking import FlightLeg, Tracked
 from detour_api.models.trips import TransportInfo
@@ -83,10 +84,14 @@ class RunReport:
     next_check_at: datetime | None = None
 
 
-def flight_legs(conn: Connection, today: date) -> list[FlightLeg]:
+def flight_legs(
+    conn: Connection, today: date, allowed: Set[uuid.UUID] = frozenset()
+) -> list[FlightLeg]:
     """Every flight leg of a trip that is not past, on a local date around ``today``, with its
     airline code, number, a dated day, a start time and a departure zone; one per flight (the
-    earliest departure of the legs that hold it, ties by leg id), in key order."""
+    earliest departure of the legs that hold it, ties by leg id), in key order. With ``allowed``
+    (``DETOUR_FLIGHT_STATUS_PERSON_IDS``), only legs of trips one of those people is on: nobody
+    else's leg decides what is asked or when (``flights/access.py``)."""
     rows = conn.execute(
         text(
             "SELECT i.id, i.start_time, i.duration_minutes, i.transport, d.date"
@@ -100,9 +105,16 @@ def flight_legs(conn: Connection, today: date) -> list[FlightLeg]:
             " AND i.transport -> 'flight' ->> 'number' IS NOT NULL"
             " AND i.start_time IS NOT NULL"
             " AND d.date BETWEEN :first AND :last"
+            # flights/access.py: only the trips of DETOUR_FLIGHT_STATUS_PERSON_IDS, when set
+            " AND (:everyone OR EXISTS (SELECT 1 FROM app.trip_member am"
+            " WHERE am.trip_id = t.id AND am.person_id = ANY(CAST(:allowed AS uuid[]))))"
             " ORDER BY i.id"
         ),
-        {"first": today - timedelta(days=DAYS_BEFORE), "last": today + timedelta(days=DAYS_AFTER)},
+        {
+            "first": today - timedelta(days=DAYS_BEFORE),
+            "last": today + timedelta(days=DAYS_AFTER),
+            **access.params(allowed),
+        },
     ).all()
     best: dict[tuple[str, str, date], FlightLeg] = {}
     for item_id, start, minutes, transport, day in rows:
@@ -137,10 +149,12 @@ def flight_legs(conn: Connection, today: date) -> list[FlightLeg]:
     return [best[k] for k in sorted(best)]
 
 
-def due_flights(conn: Connection, now: datetime) -> list[DueFlight]:
+def due_flights(
+    conn: Connection, now: datetime, allowed: Set[uuid.UUID] = frozenset()
+) -> list[DueFlight]:
     """The flights a call should be made for now, the oldest check first, ties by key."""
     out: list[DueFlight] = []
-    for leg in flight_legs(conn, now.date()):
+    for leg in flight_legs(conn, now.date(), allowed):
         tracked = tracking.load(conn, leg.carrier, leg.number, leg.departure_date)
         snapshot = tracked.status if tracked is not None else None
         checks = tracking.checks_for(leg, snapshot)
@@ -174,11 +188,16 @@ def purge(conn: Connection, now: datetime) -> int:
     return int(expired) + int(orphans)
 
 
-def _run(engine: Engine, client: AviationstackClient, clock: Callable[[], datetime]) -> RunReport:
+def _run(
+    engine: Engine,
+    client: AviationstackClient,
+    clock: Callable[[], datetime],
+    allowed: Set[uuid.UUID],
+) -> RunReport:
     now = clock()
     with engine.begin() as conn:
         purged = purge(conn, now)
-        due = due_flights(conn, now)
+        due = due_flights(conn, now, allowed)
     if not due:
         return RunReport(0, "nothing_due", purged=purged)
     problem = client.problem()
@@ -238,6 +257,8 @@ def run_once(
     client: AviationstackClient,
     clock: Callable[[], datetime],
     sender: PushSender | None = None,
+    *,
+    allowed: Set[uuid.UUID] = frozenset(),
 ) -> RunReport | None:
     """One run. ``None`` when another run holds the lock: it returns at once, without waiting.
 
@@ -249,10 +270,11 @@ def run_once(
         if not got:
             return None
         try:
-            report = _run(engine, client, clock)
+            report = _run(engine, client, clock, allowed)
             if sender is None:
                 return report
-            return replace(report, pushed=alerts.deliver_safely(engine, sender, clock).sent)
+            delivered = alerts.deliver_safely(engine, sender, clock, allowed=allowed)
+            return replace(report, pushed=delivered.sent)
         finally:
             lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY})
 
@@ -268,8 +290,10 @@ class FlightPoller:
         *,
         interval: float = INTERVAL_SECONDS,
         sender: PushSender | None = None,
+        allowed: Set[uuid.UUID] = frozenset(),
     ) -> None:
         self._engine = engine
+        self._allowed = frozenset(allowed)
         self._client = client
         self._clock = clock
         self._sender = sender
@@ -292,7 +316,12 @@ class FlightPoller:
         while not self._stop.is_set():
             try:
                 self.last_report = await asyncio.to_thread(
-                    run_once, self._engine, self._client, self._clock, self._sender
+                    run_once,
+                    self._engine,
+                    self._client,
+                    self._clock,
+                    self._sender,
+                    allowed=self._allowed,
                 )
             except Exception as exc:  # the task must outlive any one run
                 # Only the class: a database or HTTP error's text can carry a URL or a query.

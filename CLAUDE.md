@@ -21,7 +21,13 @@ says it is invalid), a sweep after every poller run and after "Refresh now", `PU
 (own phone only), the switch "Flight alerts on this phone" under More (the phone is registered with Firebase only after it is
 turned on; a phone without Google Play services is told so), "Who's on this flight" on shared trips, and the "Android APK"
 workflow writing the secret `DETOUR_GOOGLE_SERVICES_JSON` into the build and deleting it. **Owner's part:** a Firebase project,
-that secret, and `DETOUR_FCM_SERVICE_ACCOUNT_JSON` on Render. **Step 7 (the review) is next.** **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
+that secret, and `DETOUR_FCM_SERVICE_ACCOUNT_JSON` on Render. **Step 7 (the security and privacy review) is done,
+2026-12-11, tests only** (ADR 037 "Step 7 review"): no high-severity finding; added `DETOUR_FLIGHT_STATUS_PERSON_IDS`
+(`flights/access.py`: when set, only the listed people's trips are polled, refreshed, read from the shared cache and
+alerted, so a stranger who registers cannot spend the 100 calls or steer the owner's flight; empty means every trip and
+the API logs a warning) and a Refresh bucket in `abuse.py` (6 an hour per phone); `docs/privacy.md` now lists every
+field sent to Google; a "secret header" in the APK was rejected (the APK artifact is public). **Owner's part:** set
+`DETOUR_FLIGHT_STATUS_PERSON_IDS` before the aviationstack key. **Step 8 (documents, end-to-end flow) is next.** **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
 acceptance, tests only; no call was ever made to aviationstack; migration `0031` not yet run in production** (ADR 037 "Step 5 as
 built"): `flights/background.py`, an asyncio task started in `lifespan` when a key is set (`DETOUR_FLIGHT_POLLER_ENABLED`, never
 in tests unless asked), one run a minute under `pg_try_advisory_lock` (a second run returns at once), at most one call a run;
