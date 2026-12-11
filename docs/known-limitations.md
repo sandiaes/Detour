@@ -60,6 +60,8 @@ language model) are in the [product brief](product-brief.md), section 8.
 | **Flight status is checked six times at most** (ADR 037, step 5): 3 h, 90, 40 and 10 min before the departure, 20 min after it and 15 min after the arrival, moved by a known delay. A flight shows "Status not known yet" until 3 hours before it leaves. A flight without a start time or a departure zone is never checked | Refresh, within 6 hours of the departure, asks once in between |
 | **The poller runs only while the server is awake** (inside the API, ADR 037): if the UptimeRobot monitor stops or Render restarts the service, checks wait; when it wakes, each flight is caught up with one call, and a change whose moment has passed (a gate after take-off) is recorded without an alert. A flight whose last check is more than 6 hours past is not caught up | `docs/deployment.md`, "Keeping it awake" |
 | **Status comes from aviationstack's Free plan: about 15 flights in any 31 days** (95 calls for scheduled checks, 5 more for Refresh, 20 a day). When the budget is spent the flight shows "Flight updates paused until <date>: monthly limit reached", with the last status beneath it | ADR 036 decisions 8 and 19; the Basic plan is the exit |
+| **Gate and time coverage depends on the airport and the airline**: aviationstack leaves terminal, gate, estimated times or baggage belt empty for many flights, and often fills them only a few hours before departure. Every empty value reads "not known yet"; the app never fills one in | Nothing to do; a status with only "scheduled" is a normal answer |
+| **No lookup ahead of time**: a flight added days before is not looked at until 3 hours before it leaves (the free plan's 100 calls a month cannot cover earlier checks, and the provider may not know the flight yet); until then it shows "Status not known yet". Refresh works only within 6 hours of the departure | The check-in reminder is the early warning; ADR 036 decisions 8 and 19 |
 | **Status has never been checked against a real answer**: no call was ever made to aviationstack, the parser and the screens were tested on the documentation's example and variants built from it | The owner's check on a phone is step 8 of the flight plan |
 | The provider's clock times (scheduled, estimated, actual) are **not shown**: the documentation does not say which clock they are on, so the app shows the delay in minutes, the terminal and the gate, and when the server last asked (on the phone's own clock) | ADR 036 decision 12; the time basis is recorded in each snapshot and settles with the first real answers |
 | "Provider not answering", "paused" and "limit reached" notes come from **what the API process remembers**: a Render restart forgets them, and the next Refresh finds out again at the cost of one counted call | `adapters/aviationstack.py`, `AviationstackClient.problem` |
@@ -90,4 +92,10 @@ language model) are in the [product brief](product-brief.md), section 8.
   unchanged flight is for everyone on the trip. A person who is not on the trip gets nothing.
 - **No quiet hours**, as the owner chose: a gate change at 03:00 sounds at 03:00. Android's own
   settings for the "Flight alerts" channel can silence it.
+- **Fifteen flights a month is the ceiling** (100 calls, six checks a flight): a month of heavy travel
+  pauses updates, with "Flight updates paused until <date>"; Basic ($49.99 a month) is the exit and
+  needs the owner's decision and an amendment to ADR 005.
+- **Alerts and the status screen were never run against Google or aviationstack.** The owner's check
+  is [`test-plan-phase-9.md`](test-plan-phase-9.md), section 3a; this file's "never checked" lines
+  stay until the owner records that result there.
 - **iPhone** needs its own decision (APNs through FCM, an Apple developer account): not built.
