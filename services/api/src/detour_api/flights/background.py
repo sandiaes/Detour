@@ -29,7 +29,7 @@ flight's arrival, or as soon as no leg of any trip refers to the flight; its eve
 import asyncio
 import contextlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -42,7 +42,8 @@ from detour_api.adapters.aviationstack import (
     FlightBudgetExhausted,
     ProviderUnavailable,
 )
-from detour_api.flights import schedule, tracking
+from detour_api.adapters.fcm import PushSender
+from detour_api.flights import alerts, schedule, tracking
 from detour_api.flights import times as flight_times
 from detour_api.flights.tracking import FlightLeg, Tracked
 from detour_api.models.trips import TransportInfo
@@ -77,6 +78,7 @@ class RunReport:
     reason: str | None = None
     events: int = 0
     alerts: int = 0
+    pushed: int = 0  # alerts handed to FCM in this run's sweep (ADR 037, step 6)
     purged: int = 0
     next_check_at: datetime | None = None
 
@@ -232,15 +234,25 @@ def _run(engine: Engine, client: AviationstackClient, clock: Callable[[], dateti
 
 
 def run_once(
-    engine: Engine, client: AviationstackClient, clock: Callable[[], datetime]
+    engine: Engine,
+    client: AviationstackClient,
+    clock: Callable[[], datetime],
+    sender: PushSender | None = None,
 ) -> RunReport | None:
-    """One run. ``None`` when another run holds the lock: it returns at once, without waiting."""
+    """One run. ``None`` when another run holds the lock: it returns at once, without waiting.
+
+    After the provider's turn the run sends the alerts that have not gone out yet (ADR 037, step 6),
+    whether this run found them or an earlier run or "Refresh now" did, so a phone is told within
+    a minute and an FCM failure is tried again on the next run."""
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
         got = lock_conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK_KEY}).scalar()
         if not got:
             return None
         try:
-            return _run(engine, client, clock)
+            report = _run(engine, client, clock)
+            if sender is None:
+                return report
+            return replace(report, pushed=alerts.deliver_safely(engine, sender, clock).sent)
         finally:
             lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY})
 
@@ -255,10 +267,12 @@ class FlightPoller:
         clock: Callable[[], datetime],
         *,
         interval: float = INTERVAL_SECONDS,
+        sender: PushSender | None = None,
     ) -> None:
         self._engine = engine
         self._client = client
         self._clock = clock
+        self._sender = sender
         self._interval = interval
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -278,7 +292,7 @@ class FlightPoller:
         while not self._stop.is_set():
             try:
                 self.last_report = await asyncio.to_thread(
-                    run_once, self._engine, self._client, self._clock
+                    run_once, self._engine, self._client, self._clock, self._sender
                 )
             except Exception as exc:  # the task must outlive any one run
                 # Only the class: a database or HTTP error's text can carry a URL or a query.

@@ -22,8 +22,10 @@ for the names and choices that differ from the step's text below, which ADR 035 
 the documentation's examples; no call was ever made to aviationstack; "Step 3 as built" in ADR 036). **Step 4
 built on 2026-12-10** (status on read and "Refresh now", tests only, nothing checked on a device; "Step 4 as
 built" in ADR 036 names where the build chose a detail). **Step 5 built on 2026-12-10** (the poller
-and change detection, tests only, migration `0031` not yet run; "Step 5 as built" in ADR 037). Step 6
-is next.
+and change detection, tests only, migration `0031` not yet run; "Step 5 as built" in ADR 037). **Step 6
+built on 2026-12-10** (push through FCM, tests only with a fake FCM client, no call ever made to
+Google, migration `0032` not yet run; "Step 6 as built" in ADR 037, with the owner's part in order).
+Step 7 (the review) is next.
 
 **What the owner asked for:** the basic flight features other trip apps have: flight status, gate
 changes, delays, cancellations and a check-in reminder. The comparison with TripIt, Lambus and the

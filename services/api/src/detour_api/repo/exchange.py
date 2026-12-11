@@ -97,7 +97,9 @@ def _days(conn: Connection, itinerary_id: uuid.UUID) -> list[FileDay]:
                 duration_minutes=r.duration_minutes,
                 duration_is_user=r.duration_source == "user",
                 locked=r.locked,
-                transport=None if r.transport is None else TransportInfo(**r.transport),
+                transport=None
+                if r.transport is None
+                else TransportInfo(**r.transport).as_entered(),
             )
         )
     return [days[k] for k in sorted(days)]

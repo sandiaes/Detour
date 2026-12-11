@@ -8,7 +8,7 @@ restore it, and what is not covered. Written in Phase 9 (2026-11-15).
 | | "Back up app data" (GitHub Actions) | "Back up all trips" (the app) |
 |---|---|---|
 | Protects against | Losing the database: a deleted or broken Supabase project, a bad migration, a mistake in SQL | Losing the phone or the app: a reinstall, a new phone, a new signing key |
-| Contains | The whole `app` schema: every installation's trips, plans, versions, own places, stays, visits, change sets | Your trips as `.detour` files: each trip's chosen plan (or past record), stops, times, cities, and, if chosen, **the documents** |
+| Contains | The whole `app` schema (since migration `0032` including the push tokens of phones with flight alerts on: the dump is encrypted, and tokens are never in a `.detour` file): every installation's trips, plans, versions, own places, stays, visits, change sets | Your trips as `.detour` files: each trip's chosen plan (or past record), stops, times, cities, and, if chosen, **the documents** |
 | Documents on the phone | **No** (they are never on the server) | **Yes**, when "Include documents" is on |
 | Runs | Every day at 02:17 UTC, and by hand | When you tap it |
 | Kept | 30 days, as encrypted workflow artifacts (in a public repository anyone with read access can download them, hence the encryption) | Wherever you save the file |

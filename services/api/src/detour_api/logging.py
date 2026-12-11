@@ -4,8 +4,8 @@ Rules:
 * Values under sensitive keys (token, secret, password, authorization, cookie, api key, database
   url) are replaced before anything is written.
 * Bearer tokens, ``user:password@`` parts of URLs and ``access_key=`` query values (aviationstack,
-  ADR 036) are scrubbed from free text as well, so a secret in an exception message does not reach
-  the log.
+  ADR 036), FCM registration tokens, Google OAuth tokens, signed JWTs and PEM private keys (ADR 037)
+  are scrubbed from free text as well, so a secret in an exception message does not reach the log.
 * Request logs carry the method, the path (never the query string), the status and the duration.
   Headers and bodies are never logged.
 """
@@ -33,6 +33,8 @@ _SENSITIVE_KEY_PARTS = (
     "access_key",
     "database_url",
     "credential",
+    "private_key",
+    "service_account",
 )
 _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIALS = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
@@ -41,6 +43,15 @@ _URL_CREDENTIALS = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@"
 # name or the "=" is percent-encoded, and whatever ends the value (&, space, quote, end).
 _ACCESS_KEY = re.compile(r"(?i)\b(access(?:_|%5f)key)(=|%3d)[^&\s\"'<>)\]]*")
 _DT_TOKEN = re.compile(r"\bdt1\.[0-9a-f]{32}\.[A-Za-z0-9_-]{43}\b")
+# Flight alerts through FCM (ADR 037): a phone's registration token ("<id>:APA91b...", long and made
+# of URL-safe characters), Google's OAuth access token ("ya29."), the signed JWT sent to get it, and
+# the service-account key's PEM block, whether its line breaks are real or the JSON "\n" escape.
+_FCM_TOKEN = re.compile(r"\b[A-Za-z0-9_-]{11,}:[A-Za-z0-9_-]{40,}")
+_OAUTH_TOKEN = re.compile(r"\bya29\.[A-Za-z0-9._~+/=-]{10,}")
+_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}")
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.DOTALL
+)
 
 
 def _is_sensitive(key: str) -> bool:
@@ -52,6 +63,10 @@ def scrub_text(text: str) -> str:
     text = _BEARER.sub(rf"\1 {REDACTED}", text)
     text = _URL_CREDENTIALS.sub(rf"\1{REDACTED}@", text)
     text = _ACCESS_KEY.sub(rf"\1\2{REDACTED}", text)
+    text = _PRIVATE_KEY.sub(REDACTED, text)
+    text = _JWT.sub(REDACTED, text)
+    text = _OAUTH_TOKEN.sub(REDACTED, text)
+    text = _FCM_TOKEN.sub(REDACTED, text)
     return _DT_TOKEN.sub(REDACTED, text)
 
 

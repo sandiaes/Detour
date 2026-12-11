@@ -479,6 +479,176 @@
         }
       }
     },
+    "/v1/me/devices/{device_id}/push-token": {
+      "put": {
+        "tags": [
+          "people"
+        ],
+        "summary": "Save this phone's push token: it receives flight alerts from now on (ADR 037). Only the phone itself can set it (403 own_device_only). Sent again when the token changes.",
+        "operationId": "put_push_token",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushTokenPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "people"
+        ],
+        "summary": "Forget this phone's push token: flight alerts stop. Nothing is wrong if there is none. Only the phone itself (403 own_device_only).",
+        "operationId": "delete_push_token",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
     "/v1/installations/join": {
       "post": {
         "tags": [
@@ -7738,6 +7908,12 @@
           },
           "map": {
             "$ref": "#/components/schemas/MapConfig"
+          },
+          "flight_alerts_available": {
+            "type": "boolean",
+            "title": "Flight Alerts Available",
+            "description": "The server can send flight alerts (ADR 037): a push key is set. When false the app's switch says alerts are not set up on the server",
+            "default": false
           }
         },
         "type": "object",
@@ -8326,6 +8502,12 @@
           "this_device": {
             "type": "boolean",
             "title": "This Device"
+          },
+          "push_enabled": {
+            "type": "boolean",
+            "title": "Push Enabled",
+            "description": "This phone has switched on flight alerts and the server holds its push token (ADR 037); the token itself is never returned",
+            "default": false
           }
         },
         "type": "object",
@@ -9748,6 +9930,23 @@
             ],
             "title": "Arrival Date",
             "description": "Read-only, ignored on write: the arrival's local date in the arrival zone"
+          },
+          "travellers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Travellers",
+            "description": "Who is on this flight (ADR 037, owner decision 1): person ids of the trip's members. Null means every member of the trip. Flight alerts go only to these people, and only while they are members; a trip file never carries it"
           }
         },
         "additionalProperties": false,
@@ -12568,6 +12767,32 @@
           "confidence"
         ],
         "title": "ProposedTransfer"
+      },
+      "PushTokenPut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 16,
+            "format": "password",
+            "title": "Token",
+            "description": "The phone's FCM registration token (from getDevicePushTokenAsync)",
+            "writeOnly": true
+          },
+          "platform": {
+            "type": "string",
+            "const": "android",
+            "title": "Platform",
+            "default": "android"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "PushTokenPut",
+        "description": "What a phone sends when \"Flight alerts on this phone\" is switched on (ADR 037, decision 10).\nThe value is a secret: it is never returned, logged or shown in an error."
       },
       "ReadinessResponse": {
         "properties": {

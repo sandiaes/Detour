@@ -52,6 +52,8 @@ Secrets are never committed. Nothing in this repository is a secret.
 | `DETOUR_DATABASE_URL` | Render, service Environment tab | the API |
 | `DETOUR_TOKEN_SECRET` | Render generates it (Environment tab) | the API; signs installation tokens |
 | `DETOUR_AVIATIONSTACK_KEY` | Render, Environment tab, **only there** (ADR 036) | the flight-status adapter; without it the feature is off |
+| `DETOUR_FCM_SERVICE_ACCOUNT_JSON`, `DETOUR_FCM_PROJECT_ID` | Render, Environment tab, **only there** (ADR 037) | push for flight alerts; without the key nothing is sent and the app's switch says so |
+| `DETOUR_GOOGLE_SERVICES_JSON` (repository **secret**) | GitHub, Settings, Secrets and variables, Actions, **Secrets** | the APK build writes it to a temporary file and deletes it; without it the APK cannot get a push token |
 | `DETOUR_API_URL` (repository variable) | GitHub, Settings, Secrets and variables, Actions, **Variables** | the APK build; it is a public address, not a secret |
 
 Never paste the database password or the connection string into a chat, an issue or a commit.
@@ -423,3 +425,27 @@ relying on them:
   ([`backups.md`](backups.md)).
 - Notifying FOSSGIS (ADR 004): not needed; the owner decided on 2026-11-12 that the app is for the
   owner and one other person only (addendum to ADR 004).
+
+## Flight alerts: push through FCM (ADR 037, step 6)
+
+Alerts are sent by the same poller (so they also **rely on the UptimeRobot monitor**). Nothing is
+sent until both halves are set up:
+
+1. Firebase console: create a project (the free Spark plan; FCM has no cost), add an **Android app**
+   with the package name in `apps/mobile/app.json` and download its `google-services.json`.
+2. GitHub, Settings, Secrets and variables, Actions: new repository **secret**
+   `DETOUR_GOOGLE_SERVICES_JSON`, the **whole text** of that file. The repository is public: never
+   commit it. Run the "Android APK" workflow again; its log says "Building with the Firebase file".
+3. Google Cloud console (the same project): a service account that may only send FCM messages;
+   create a JSON key for it. On Render, Environment: `DETOUR_FCM_SERVICE_ACCOUNT_JSON` = the key's
+   whole text, and optionally `DETOUR_FCM_PROJECT_ID`. Nowhere else.
+4. Run migration `0032` (it runs by itself when the API starts).
+5. Restrict the Android API key in Google Cloud's console (`security.md`, section 2.1).
+6. Check: More shows "Flight alerts on this phone"; turn it on (the phone asks for the notification
+   permission); add a flight that leaves within a day. Without the key on Render the row reads
+   "Alerts are not set up on the server."; an APK built without the secret reads "not set up in this
+   build". If Google answers 403, sending stops until the service restarts: check that the
+   "Firebase Cloud Messaging API (V1)" is enabled for the project and the service account may send.
+   **Nothing here was run: the build is tested with a fake FCM client only.**
+7. If the service-account key leaks: delete it in Google Cloud's console, create another, replace the
+   Render variable.

@@ -174,6 +174,21 @@ class Settings(BaseSettings):
     # ("Refresh now" keeps working). It never runs in tests unless a test starts it.
     flight_poller_enabled: bool = True
 
+    # Flight alerts through Firebase Cloud Messaging (ADR 037, step 6): backend-side only, never
+    # from tests, CI or the app. The service-account key lives in the hosting settings only
+    # (Render); without it, or without the project id, alerts are off. The daily budget (200
+    # messages) is our own limit, far under FCM's quota (600k a minute, read 2026-12-09); the OAuth
+    # token is requested from Google with the key's own signature and cached until shortly before
+    # it ends.
+    fcm_enabled: bool = True
+    fcm_project_id: str | None = None
+    fcm_service_account_json: SecretStr | None = None
+    fcm_base_url: str = "https://fcm.googleapis.com"
+    fcm_token_url: str = "https://oauth2.googleapis.com/token"  # noqa: S105 (a URL, not a secret)
+    fcm_user_agent: str = "Detour-backend/0.1 (+https://github.com/sandiaes/Detour)"
+    fcm_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
+    fcm_daily_budget: int = Field(default=200, ge=0)
+
     # Plan generation (Phase 4, ADR 014). Whether it may ask the routing provider for the
     # transfers a plan uses (cached times are always read), and the total time it may spend
     # waiting on the provider; transfers not reached are estimated and labelled. Our own limits.
@@ -237,6 +252,13 @@ class Settings(BaseSettings):
     def _aviationstack_is_https(cls, value: str) -> str:
         if not value.startswith("https://"):
             raise ValueError("aviationstack base url must use https")
+        return value.rstrip("/")
+
+    @field_validator("fcm_base_url", "fcm_token_url")
+    @classmethod
+    def _fcm_is_https(cls, value: str) -> str:
+        if not value.startswith("https://"):
+            raise ValueError("fcm urls must use https")
         return value.rstrip("/")
 
     @field_validator("wikidata_api_url", "commons_api_url", "enwiki_api_url")

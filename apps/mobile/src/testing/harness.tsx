@@ -20,6 +20,8 @@ import { RemindersProvider } from "../notifications/RemindersProvider";
 import { type ReminderStore, createMemoryReminderStore } from "../notifications/store";
 import { type FakeClient, createFakeClient } from "./fakeClient";
 import { createFakeNotifier } from "./fakeNotifier";
+import { type FakePusher, createFakePusher } from "./fakePusher";
+import { AlertsProvider } from "../notifications/AlertsProvider";
 
 export const MAP_CONFIG = {
   style_url: "https://tiles.example.org/styles/test",
@@ -32,7 +34,7 @@ export const MAP_CONFIG = {
 export function makeConnection(client: FakeClient = createFakeClient({})): Connection {
   return {
     health: { status: "ok", service: "detour-api", version: "0.1.0", release: "abcdef1234" },
-    config: { config_version: "1", map: MAP_CONFIG },
+    config: { config_version: "1", map: MAP_CONFIG, flight_alerts_available: true },
     installationId: "11111111-2222-3333-4444-555555555555",
     personId: "11111111-2222-3333-4444-555555555555",
     registered: false,
@@ -62,6 +64,9 @@ type Props = {
   reminders?: ReminderStore;
   /** The clock of the reminders; a fake notifier's `now` for a test with a fake clock. */
   now?: () => number;
+  /** The phone's push service for flight alerts (ADR 037). Giving one turns the alerts' start-up
+   * read of the server on; without it nothing asks the server about them. */
+  pusher?: FakePusher;
 };
 
 /** Backend, saved-data cache and navigation around a screen, with a fake server. */
@@ -79,10 +84,12 @@ export function Harness({
   notifier,
   reminders,
   now,
+  pusher,
 }: Props) {
   // Stable for the life of the harness, so a re-render never forgets what a screen saved.
   const [defaultNotifier] = useState(() => createFakeNotifier());
   const [defaultReminders] = useState(() => createMemoryReminderStore());
+  const [defaultPusher] = useState(() => createFakePusher());
   const backend: BackendState = state ?? { phase: "ready", connection: makeConnection(client) };
   return (
     <SafeAreaProvider
@@ -101,7 +108,13 @@ export function Harness({
                 autoSync={notifier !== undefined}
                 {...(now ? { now } : {})}
               >
-                {children}
+                <AlertsProvider
+                  notifier={notifier ?? defaultNotifier}
+                  pusher={pusher ?? defaultPusher}
+                  autoStart={pusher !== undefined}
+                >
+                  {children}
+                </AlertsProvider>
               </RemindersProvider>
             </NavigationProvider>
           </DocumentsProvider>

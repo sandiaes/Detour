@@ -4,7 +4,8 @@
   [`../briefs/plan-flight-status-aviationstack.md`](../briefs/plan-flight-status-aviationstack.md),
   step 0). Nothing is built. The owner answered the questions on 2026-12-09 as recommended (see
   "Owner decisions"). **Accepted** on 2026-12-09, with ADR 036. **Step 5 (the poller and change
-  detection) built on 2026-12-10**, tests only: see "Step 5 as built". Push (step 6) is not built.
+  detection) built on 2026-12-10**, tests only: see "Step 5 as built". **Step 6 (push through FCM)
+  built on 2026-12-10**, tests only, no call ever made to FCM: see "Step 6 as built".
 - **Date:** 2026-12-09
 - **Verification:** ✅ Expo's push pages and Firebase's pages on FCM were read on 2026-12-09.
   `firebase.google.com` was first refused by this environment's network; the owner allowed it the
@@ -329,6 +330,97 @@ ADR, ADR 036 or the plan left a detail open (the owner may change any):
 10. **The budget stop** is the adapter's (95 in any 31 days for the poller, 20 a day): a run that
     meets it makes no call and reports `budget`, the flight stays due, and "Refresh now" still has
     its five.
+
+## Step 6 as built (2026-12-10)
+
+Built, **tests only**: push through FCM HTTP v1 (`adapters/fcm.py`, `flights/alerts.py`), migration
+`0032`, the token endpoints, "Flight alerts on this phone" under More, the traveller picker and the
+APK workflow's Firebase file. **No call was ever made to FCM or to Google's token endpoint** (a
+`MockTransport` and a fake sender stand in), nothing was run on Render or on a phone, and migration
+`0032` has not run in production. Choices the build made where this ADR or the plan left a detail
+open (the owner may change any):
+
+1. **OAuth with `cryptography`, not `google-auth`.** The service-account key signs an RS256 JWT
+   (`cryptography==51.0.1`, one new pinned dependency; not an AI library, `tools/check_dependencies.py`
+   passes) that `httpx` exchanges at the token URL for a one-hour access token, kept in memory until
+   five minutes before it expires. `google-auth` would have pulled in `requests`, `pyasn1` and
+   others for the same twenty lines. The key's text is parsed once; a bad key reads as "no push",
+   and neither the key nor a token reaches a log or an exception message.
+2. **Two new tables** (migration `0032`). `app.device_push_token` (one row per device, the raw FCM
+   token, deleted with the device by `ON DELETE CASCADE`, when the phone is signed out or removed,
+   and when FCM says it is invalid) and `app.flight_alert_delivery` (one row per event and device).
+   A token is unique: saving it for a second device removes it from the first (a reinstalled
+   phone).
+3. **Endpoints.** `PUT` and `DELETE /v1/me/devices/{id}/push-token` (204) for **this phone only**
+   (403 `own_device_only` for another device of the person: a token is the phone's own).
+   `GET /v1/me` gives each device `push_enabled`; the switch's state is whatever the server says,
+   nothing is kept on the phone. `GET /v1/config` gives `flight_alerts_available` (the server has a
+   working key); when it is false the switch says "Alerts are not set up on the server".
+4. **Send at most once.** Before sending, the server inserts the `(event, device)` row with result
+   `sending` (the claim); only the insert that wins sends. The result is then `sent`, `unregistered`,
+   `invalid`, `expired`, or `failed` for a temporary failure, which is tried again at the next sweep
+   up to three attempts, then dropped. A crash between the claim and the answer loses that one alert
+   rather than sending it twice (owner decision 2 prefers a missing alert to a repeated one; listed
+   in `docs/known-limitations.md`). A refusal before any request (no key, budget, breaker) releases
+   the claim, so the alert is sent when sending works again.
+5. **When it runs.** A sweep after each poller run, and after "Refresh now" (a background task of
+   the response); it takes the events with `alert = true` detected in the last 24 hours that have
+   no row for a device yet, so a restart or a pause loses nothing and sends nothing twice. It never
+   raises into the poller or a response (`deliver_safely` logs the error's class only).
+6. **Who gets it.** The people in the leg's `travellers` who are members of the trip, each with
+   every device that has a token and is not signed out; a person is counted once per flight even if
+   the flight is on two legs. **`travellers` is new on the flight object** (a list of person ids, at
+   most 20, `null` = every member of the trip, as owner decision 1 chose), edited in the leg form as
+   "Who's on this flight" on a shared trip and stripped from trip files (`as_entered()`), because a
+   person id means nothing in someone else's trip.
+7. **Texts** are the ADR's templates, each ending " · aviationstack" (decision 4): "TP 1234 to Rome:
+   gate changed to B12 (was A4)", "...: terminal 1, gate B12" for a new gate, "TP 1234 to Rome is
+   delayed by 35 min, new departure 10:40 Lisbon time", "...: delay now 20 min", "...is now expected on
+   time", "...is shown as cancelled. Check with your airline." and "...diverted". The new departure
+   clock is given only when the provider's time basis is known (ADR 036 decision 12); otherwise the
+   delay alone. The title is "Flight update". The message's data (`kind`, `trip_id`, `day`,
+   `item_id`, `code`) opens the trip on that day when tapped; the day is the item's day index.
+8. **FCM errors.** 404 `UNREGISTERED`, 400 `INVALID_ARGUMENT` and 403 `SENDER_ID_MISMATCH` delete the
+   token; 401 drops the cached access token and counts as temporary; 429 and 5xx are temporary and
+   open the breaker; 403 for any other reason (the API is off for the project, the account lacks
+   the role) stops sending until the server restarts, the circuit's "stopped" state, and
+   `problem()` says so. The daily budget is 200 sends (`app.provider_usage`, key `fcm`), reserved
+   before each request.
+9. **The phone.** The raw FCM token from `getDevicePushTokenAsync()`; no Expo account, no EAS. The
+   phone is registered with Firebase **only after the user turns the switch on**: turning it on
+   creates the `flight-alerts` channel (high importance), asks for the notification permission if
+   it was not given, takes the token and `PUT`s it. At each start, a phone whose server row says
+   "on" sends its token again, and again when Firebase rotates it.
+10. **No Google Play services.** The app cannot know before asking: Android's availability check is
+    native code the app does not have, and asking for a token registers the phone with Firebase,
+    which must not happen before the user opts in. So the first attempt tells (the token call fails
+    with `MISSING_INSTANCEID_SERVICE` or a Play services message); the row then says "This phone
+    cannot receive alerts: it has no Google Play services. Status still shows in the trip." and
+    stays off for the session. A failure that looks like a lost connection is not taken for this.
+11. **The build.** `app.config.js` adds `android.googleServicesFile` only when
+    `DETOUR_GOOGLE_SERVICES_FILE` names a file that exists. The "Android APK" workflow writes the
+    secret `DETOUR_GOOGLE_SERVICES_JSON` to the runner's temporary folder (checked as JSON, never
+    printed), exports the path, and deletes the file (and any copy under `android/app`) after the
+    build even when it failed; the file is not in the uploaded artifact, and `google-services.json`
+    is in `.gitignore`. Without the secret the APK builds as before, with a warning, and its switch
+    says alerts are not set up in this build.
+12. **Logs.** A push token, an access token, a JWT and a private key are scrubbed by shape in
+    `logging.py` (in addition to the key names); the adapter logs a status and a well-formed error
+    code only; a test sends a token, a key and a JWT through every failure path and searches the logs
+    and exception texts for them.
+
+**Not verified:** that a tap on a notification Android shows from the push message (the app was
+closed) reaches the trip; the code reads the message data from both places Expo puts it, and the
+test uses a fake of the library. That the alerts channel's sound and priority are what a phone
+does. Both need a phone.
+
+**The owner's part, in this order:** create a Firebase project; add the Android app (package
+`io.github.sandiaes.detour`, as in `app.json`) and download `google-services.json`; put its whole text in the
+GitHub secret `DETOUR_GOOGLE_SERVICES_JSON`; create a service account limited to sending FCM
+messages (a role or custom role with only the permission to send; read Google's current role names
+in the console, they were not checked here), download its key, and put the key's JSON in Render as `DETOUR_FCM_SERVICE_ACCOUNT_JSON` and the project id as
+`DETOUR_FCM_PROJECT_ID`; restrict the key in `google-services.json` to the Android app in Google
+Cloud's console (`docs/security.md`); run migration `0032`; build the APK again.
 
 ## Alternatives
 

@@ -114,3 +114,31 @@ export function proposeZone(inputs: ProposalInputs): ZoneProposal | null {
 /** "Rome time" for a zone; null without one. */
 export const zoneTimeName = (zone: string | null | undefined) =>
   zone ? `${zoneCity(zone)} time` : null;
+
+// -- who is on a flight (ADR 037, owner decision 1) -----------------------------------------------
+
+/** Who is ticked: the flight's own list, or every member while it has none (the default). */
+export function ticked(allMembers: string[], travellers: string[] | null | undefined): Set<string> {
+  return new Set(travellers ?? allMembers);
+}
+
+/**
+ * The list to save after ticking or unticking one person. Everyone ticked is saved as no list
+ * (null), so a member who joins the trip later is on the flight too; at least one person stays
+ * ticked (a flight nobody is on has nobody to alert).
+ */
+export function toggleTraveller(
+  allMembers: string[],
+  travellers: string[] | null | undefined,
+  personId: string,
+): string[] | null {
+  const on = ticked(allMembers, travellers);
+  if (on.has(personId)) {
+    if (on.size === 1) return travellers ?? null; // the last one stays
+    on.delete(personId);
+  } else {
+    on.add(personId);
+  }
+  const next = allMembers.filter((m) => on.has(m));
+  return next.length === allMembers.length ? null : next;
+}

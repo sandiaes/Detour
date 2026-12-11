@@ -479,6 +479,13 @@ class FlightInfo(StrictModel):
         default=None,
         description="Read-only, ignored on write: the arrival's local date in the arrival zone",
     )
+    travellers: list[uuid.UUID] | None = Field(
+        default=None,
+        max_length=20,
+        description="Who is on this flight (ADR 037, owner decision 1): person ids of the trip's "
+        "members. Null means every member of the trip. Flight alerts go only to these people, and "
+        "only while they are members; a trip file never carries it",
+    )
 
     @field_validator("carrier", "from_airport", "to_airport", "number", mode="before")
     @classmethod
@@ -580,15 +587,17 @@ class TransportInfo(StrictModel):
         flight = value.pop("flight")
         if flight is not None:
             value["flight"] = {k: v for k, v in flight.items() if k not in _FLIGHT_READ_ONLY}
+            if value["flight"].get("travellers") is None:
+                value["flight"].pop("travellers", None)  # absent means every member of the trip
         return value
 
     def as_entered(self) -> Self:
         """A copy with the flight's read-only values cleared (a file or a client may carry them)."""
         if self.flight is None:
             return self
-        return self.model_copy(
-            update={"flight": self.flight.model_copy(update=dict.fromkeys(_FLIGHT_READ_ONLY))}
-        )
+        # A person id means nothing in another account: the travellers are dropped with the rest.
+        cleared = dict.fromkeys((*_FLIGHT_READ_ONLY, "travellers"))
+        return self.model_copy(update={"flight": self.flight.model_copy(update=cleared)})
 
 
 class ItemCreate(StrictModel):

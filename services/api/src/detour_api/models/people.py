@@ -1,9 +1,13 @@
 """People and their devices (ADR 034, step 1)."""
 
+import re
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+_PUSH_TOKEN = re.compile(r"[A-Za-z0-9_:.\-]+")
 
 
 class DeviceInfo(BaseModel):
@@ -11,6 +15,31 @@ class DeviceInfo(BaseModel):
     added_at: datetime = Field(description="When the phone became one of the person's")
     last_seen_at: datetime
     this_device: bool
+    push_enabled: bool = Field(
+        default=False,
+        description="This phone has switched on flight alerts and the server holds its push token "
+        "(ADR 037); the token itself is never returned",
+    )
+
+
+class PushTokenPut(BaseModel):
+    """What a phone sends when "Flight alerts on this phone" is switched on (ADR 037, decision 10).
+    The value is a secret: it is never returned, logged or shown in an error."""
+
+    model_config = ConfigDict(extra="forbid")
+    token: SecretStr = Field(
+        min_length=16,
+        max_length=4096,
+        description="The phone's FCM registration token (from getDevicePushTokenAsync)",
+    )
+    platform: Literal["android"] = "android"
+
+    @field_validator("token")
+    @classmethod
+    def _token_characters(cls, value: SecretStr) -> SecretStr:
+        if not _PUSH_TOKEN.fullmatch(value.get_secret_value()):
+            raise ValueError("a push token is made of letters, digits and - _ : .")
+        return value
 
 
 class LinkedPerson(BaseModel):

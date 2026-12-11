@@ -10,8 +10,18 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are decided; steps 1 to 5 are built** (2026-12-09, owner request; plan in
-`docs/briefs/plan-flight-status-aviationstack.md`). **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
+**Flights, check-in reminders and flight status are decided; steps 1 to 6 are built** (2026-12-09, owner request; plan in
+`docs/briefs/plan-flight-status-aviationstack.md`). **Step 6 (push through FCM) is built, 2026-12-10, awaiting acceptance,
+tests only; no call was ever made to FCM or Google, nothing was checked on a device; migration `0032` not yet run in
+production** (ADR 037 "Step 6 as built", with the owner's part in order): `adapters/fcm.py` (HTTP v1; OAuth by an RS256 JWT
+signed with the pinned `cryptography`, no `google-auth`), `flights/alerts.py` (fixed templates ending " · aviationstack", the
+people in the flight's new `travellers` ∩ trip members, each device with a token, **claim before send** in
+`app.flight_alert_delivery` so an alert is sent at most once, up to 3 tries for a temporary failure, a token deleted when FCM
+says it is invalid), a sweep after every poller run and after "Refresh now", `PUT/DELETE /v1/me/devices/{id}/push-token`
+(own phone only), the switch "Flight alerts on this phone" under More (the phone is registered with Firebase only after it is
+turned on; a phone without Google Play services is told so), "Who's on this flight" on shared trips, and the "Android APK"
+workflow writing the secret `DETOUR_GOOGLE_SERVICES_JSON` into the build and deleting it. **Owner's part:** a Firebase project,
+that secret, and `DETOUR_FCM_SERVICE_ACCOUNT_JSON` on Render. **Step 7 (the review) is next.** **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
 acceptance, tests only; no call was ever made to aviationstack; migration `0031` not yet run in production** (ADR 037 "Step 5 as
 built"): `flights/background.py`, an asyncio task started in `lifespan` when a key is set (`DETOUR_FLIGHT_POLLER_ENABLED`, never
 in tests unless asked), one run a minute under `pg_try_advisory_lock` (a second run returns at once), at most one call a run;
@@ -20,7 +30,7 @@ satisfied by any answer at or after it (so a pause costs one call, a refresh cou
 most six scheduled calls a flight (`polls`), one attempt per check (`last_attempt_at`, `result = 'pending'`), nothing after
 cancelled or landed or 6 h past the last check; change detection (`flights/changes.py`) against the flight's earlier events,
 written to `app.flight_event` with `alert = false` for a moment already past and for departed and landed (`flights/tracking.py`,
-shared with "Refresh now"); retention enforced each run. Nothing is sent to a phone. **Step 6 (push through FCM) is next.** **Step 4 (flight status on read, no push) is built, 2026-12-10, awaiting
+shared with "Refresh now"); retention enforced each run. Step 6 sends the alerts it records. **Step 4 (flight status on read, no push) is built, 2026-12-10, awaiting
 acceptance, tests only; no call was ever made to aviationstack and nothing was checked on a device** (ADR 036 "Step 4 as built"):
 `GET /v1/trips/{id}/flights/{item_id}/status` answers from the cache at once (state, the snapshot, `fetched_at`, `stale`,
 `refreshable`, `budget_exhausted_until`, `provider_problem`) and never calls the provider; `POST .../status/refresh` makes one call

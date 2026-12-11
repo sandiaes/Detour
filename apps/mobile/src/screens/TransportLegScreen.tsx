@@ -37,6 +37,7 @@ import {
   effectiveZone,
   useZoneNear,
 } from "../components/FlightFields";
+import { FlightTravellers } from "../components/FlightTravellers";
 import { ReminderField } from "../components/ReminderField";
 import { keys } from "../data/actions";
 import { ifMatch } from "../data/changes";
@@ -254,6 +255,8 @@ function LegForm({
   // The flight (ADR 035): typed codes and a time zone at each end.
   const [carrier, setCarrier] = useState(flightIn?.carrier ?? "");
   const [number, setNumber] = useState(flightIn?.number ?? "");
+  // Who is on the flight (ADR 037): null is every member of the trip.
+  const [travellers, setTravellers] = useState<string[] | null>(flightIn?.travellers ?? null);
   const [fromAirport, setFromAirport] = useState(flightIn?.from_airport ?? "");
   const [toAirport, setToAirport] = useState(flightIn?.to_airport ?? "");
   const [departureZone, setDepartureZone] = useState<ZoneState>({
@@ -498,6 +501,8 @@ function LegForm({
               arrival_tz: arrivalTz,
               // The server works the length out from it (and ignores it when a length is sent).
               arrival_time: arrivalGiven && arrivalClock ? `${arrivalClock}:00` : null,
+              // No list means every member of the trip, and a saved flight replaces the old one.
+              ...(travellers ? { travellers } : {}),
             },
           }
         : {}),
@@ -715,6 +720,13 @@ function LegForm({
             arrivalProposal={arrivalProposal}
             onDeparture={setDepartureZone}
             onArrival={setArrivalZone}
+          />
+        ) : null}
+        {isFlight ? (
+          <FlightTravellers
+            members={trip.members ?? []}
+            travellers={travellers}
+            onChange={setTravellers}
           />
         ) : null}
 

@@ -41,6 +41,11 @@ class MapConfig(BaseModel):
 class ClientConfig(BaseModel):
     config_version: str
     map: MapConfig
+    flight_alerts_available: bool = Field(
+        default=False,
+        description="The server can send flight alerts (ADR 037): a push key is set. When false "
+        "the app's switch says alerts are not set up on the server",
+    )
 
 
 class InstallationRegistration(BaseModel):
