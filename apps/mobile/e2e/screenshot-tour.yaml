@@ -79,6 +79,9 @@ appId: io.github.sandiaes.detour
 - tapOn:
     id: "destination-result-900101"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "start-date"
 - tapOn:
     id: "start-date"
 - takeScreenshot: 12-calendar
