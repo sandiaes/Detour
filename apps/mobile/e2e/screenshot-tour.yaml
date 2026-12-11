@@ -78,7 +78,8 @@ appId: io.github.sandiaes.detour
 - takeScreenshot: 11-destination-results
 - tapOn:
     id: "destination-result-900101"
-- hideKeyboard
+# No hideKeyboard here: picking a result already closes the keyboard, and on Android Maestro's
+# hideKeyboard then sends Back, which left the screen (run 48799741923: the trips list at the failure).
 - scrollUntilVisible:
     element:
       id: "start-date"
