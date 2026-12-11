@@ -13,6 +13,15 @@ computer. Written in Phase 9 (2026-11-15); the first-time backend setup is in
    `DETOUR_API_URL` holds the Render address with no trailing slash (deployment step 7).
 3. Optional but recommended for real use: your own signing key (section 5). Without it the APK is
    signed with the public debug key, as every build so far.
+4. Optional, for flight alerts (ADR 037): the Firebase file. In the Firebase console add an Android app
+   with the package name in `apps/mobile/app.json`, download `google-services.json` and paste its
+   **whole text** into the repository secret `DETOUR_GOOGLE_SERVICES_JSON` (Settings, Secrets and
+   variables, Actions). Never commit it: the repository is public. The workflow writes it into the
+   build's temporary folder and deletes it. Its log says "Building with the Firebase file"; without
+   the secret it warns and the APK is built **without alerts** (More says "not set up in this
+   build"; reminders and status still work). The file holds a Google API key that ships inside the
+   APK by design: restrict it to this app in Google Cloud ([`security.md`](security.md), section 2.1).
+   The server's half is in [`deployment.md`](deployment.md), "Flight alerts".
 
 ## 2. Build the APK
 

@@ -10,7 +10,7 @@ different itineraries and recalculates when the user adds places or restaurants.
 
 ## Current state
 
-**Flights, check-in reminders and flight status are decided; steps 1 to 6 are built** (2026-12-09, owner request; plan in
+**Flights, check-in reminders and flight status are decided; steps 1 to 8 are built (the owner's phone check is open)** (2026-12-09, owner request; plan in
 `docs/briefs/plan-flight-status-aviationstack.md`). **Step 6 (push through FCM) is built, 2026-12-10, awaiting acceptance,
 tests only; no call was ever made to FCM or Google, nothing was checked on a device; migration `0032` not yet run in
 production** (ADR 037 "Step 6 as built", with the owner's part in order): `adapters/fcm.py` (HTTP v1; OAuth by an RS256 JWT
@@ -27,7 +27,7 @@ that secret, and `DETOUR_FCM_SERVICE_ACCOUNT_JSON` on Render. **Step 7 (the secu
 alerted, so a stranger who registers cannot spend the 100 calls or steer the owner's flight; empty means every trip and
 the API logs a warning) and a Refresh bucket in `abuse.py` (6 an hour per phone); `docs/privacy.md` now lists every
 field sent to Google; a "secret header" in the APK was rejected (the APK artifact is public). **Owner's part:** set
-`DETOUR_FLIGHT_STATUS_PERSON_IDS` before the aviationstack key. **Step 8 (documents, end-to-end flow) is next.** **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
+`DETOUR_FLIGHT_STATUS_PERSON_IDS` before the aviationstack key. **Step 8 is written, 2026-12-11** (ADR 037 "Step 8 as built": the documents above brought up to date, the flight leg, the reminder and the alerts switch in `apps/mobile/e2e/screenshot-tour.yaml`, not run): **the owner's check on a phone is not done** (a real flight of the next day, the reminder, the alerts, the status on the day, at least one alert received; journeys F1 to F9 in `docs/test-plan-phase-9.md` section 3a), and the Firebase project, `DETOUR_GOOGLE_SERVICES_JSON`, `DETOUR_FCM_SERVICE_ACCOUNT_JSON`, `DETOUR_FLIGHT_STATUS_PERSON_IDS` and the aviationstack key are still the owner's part. The iPhone build is next in the owner's order. **Step 5 (the poller and change detection) is built, 2026-12-10, awaiting
 acceptance, tests only; no call was ever made to aviationstack; migration `0031` not yet run in production** (ADR 037 "Step 5 as
 built"): `flights/background.py`, an asyncio task started in `lifespan` when a key is set (`DETOUR_FLIGHT_POLLER_ENABLED`, never
 in tests unless asked), one run a minute under `pg_try_advisory_lock` (a second run returns at once), at most one call a run;

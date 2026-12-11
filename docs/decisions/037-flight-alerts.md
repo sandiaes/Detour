@@ -475,3 +475,23 @@ partner's, More, Settings) before the aviationstack key (`docs/deployment.md`).
   the same schedule as the flight's status, or with the device.
 - iOS later: FCM can carry iOS alerts only with Apple credentials, and Expo says those need "A paid
   Apple Developer Account". The iOS build (owner's order) must decide that separately.
+
+## Step 8 as built (2026-12-11, documents and the owner's check)
+
+Tests and documents only; no code, API or migration change. Updated: `CLAUDE.md`, `docs/architecture.md`
+(section 4.6, "Flights"), `docs/android-release.md` (the Firebase file, section 1 step 4),
+`docs/known-limitations.md` (gate coverage, no lookup ahead of time, the monthly ceiling, the checks
+nobody has run), `docs/test-plan-phase-9.md` (section 3a, journeys F1 to F9 for the owner). Already
+current from steps 3 to 7: `docs/data-model.md` (3.6a to 3.6c), `docs/privacy.md`, `docs/security.md`,
+`docs/deployment.md` (the secrets, `DETOUR_FLIGHT_STATUS_PERSON_IDS`, the poller relying on the
+UptimeRobot monitor). The screenshot tour gained the flight form, the reminder question, the
+notification prompt and the alerts switch (screens 31 to 36), and its stale Explore step now taps the Map tab; it
+has not been run.
+
+**Owner's check: not done.** The real-flight journey (a flight of the next day, the reminder, the
+alerts, the status on the day) needs the owner's phone, the Firebase project and the aviationstack key;
+nothing here was run against a device, aviationstack or Google. Record the result of F1 to F9 in the
+test plan and, for a failing row, below. Open questions the check settles: the time basis of the
+provider's clocks (ADR 036 decision 12), how far ahead `/v1/flights` reaches, the billing-month start.
+
+**Owner's check results:** _none yet._

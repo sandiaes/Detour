@@ -63,6 +63,35 @@ Before anything: **More, Back up all trips** with documents, and keep the file o
 Write down every screen that looks or behaves wrong, with the step number. That list is what Phase 9
 still needs: the report "everything is wrong" could not be traced to a cause from here.
 
+## 3a. The owner's flight check (ADRs 035 to 037; about 20 minutes, a real flight)
+
+Nothing in the flight work has run against a phone, aviationstack or Google: it is checked by tests
+with a fake phone, a fake clock and fake providers. Do the setup first, once ([`deployment.md`](deployment.md),
+"Flight status" and "Flight alerts"; [`android-release.md`](android-release.md), section 1, step 4):
+migrations `0030` to `0032` have run (they run when the API starts), `DETOUR_FLIGHT_STATUS_PERSON_IDS`
+is set **before** `DETOUR_AVIATIONSTACK_KEY`, `DETOUR_FCM_SERVICE_ACCOUNT_JSON` is on Render, the secret
+`DETOUR_GOOGLE_SERVICES_JSON` is in GitHub and the APK was built after it. Choose a real flight that
+leaves **tomorrow** (the reminder at 24 hours or less needs a flight more than that away, so set the
+hours below the time left) and keep the monthly budget in mind: this check uses about 6 of the 100 calls.
+
+| # | Do | Expect | Result |
+|---|---|---|---|
+| F1 | Trip, Add, Transport, **Flight**: airline, number, From and To airports, the day, the start time (local, at the departure airport); leave "Remind me to check in" on and set the hours so the reminder is still ahead | The zones are proposed; Save asks "Allow notifications?"; Android's prompt follows; the row reads "Flight TP 1234 · LIS → FCO · 10:05 to 13:55 Rome time" with the arrival time worked out by the server | |
+| F2 | More: switch **Flight alerts on this phone** on | The phone registers with Firebase and the row reads On; without Google Play services it says so and stays Off | |
+| F3 | Open the day under the flight | Status reads "Status not known yet" until 3 hours before departure; no clock times shown; "aviationstack" credited under More | |
+| F4 | Within 6 hours of departure: **Refresh** | One call: a status chip, terminal, gate and delay when the provider has them, "not known yet" for the rest, "updated hh:mm · aviationstack". Note whether `scheduled` and `estimated` look like the departure airport's clock or UTC (ADR 036 decision 12) and write it in the result | |
+| F5 | Press Refresh again at once | Refused or answered from the cache (15 minutes); no second call | |
+| F6 | Wait for the reminder (or set it to a few minutes) | The notification arrives, a few minutes late at most; tapping it opens the trip on that day | |
+| F7 | Wait for a poller check (3 h, 90, 40, 10 min before) | The status changes without opening the app; if a gate or delay changed, **an alert arrives** ending " · aviationstack"; tapping it opens the trip. At least one alert, or "no change happened" written here | |
+| F8 | Look at `app.provider_usage` for `aviationstack` (Supabase) | About 6 calls for the day, not more; the key appears in no log | |
+| F9 | Turn alerts off, then on again | Off deletes the phone's token; on registers it again; no alert while off | |
+
+Write the result of each row, with the real airline and airport, in this table. A row that fails goes
+into ADR 037, "Step 8 as built", with what the phone showed; the "never checked" lines of
+[`known-limitations.md`](known-limitations.md) stay until F1 to F7 pass. The screenshot tour
+(`apps/mobile/e2e/screenshot-tour.yaml`, screens 31 to 36) covers the flight form, the reminder
+question and the switch on the fixture backend; it cannot show status or an alert.
+
 ## 4. Performance (task 7)
 
 Measured in this container (not on Render, not on a phone). Engine: `python scripts/measure_performance.py`

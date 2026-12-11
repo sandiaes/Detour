@@ -5,7 +5,10 @@
 # uploaded as the artifact "e2e-android-report", folder "screenshots".
 #
 # Not reached by this tour (the seed cannot show them; they are checked by component tests only):
-# offline, waking the server, a failed request, a past trip (needs a trip marked past), Change
+# offline, waking the server, a failed request, the flight's status and alerts (no aviationstack key
+# or Firebase on the fixture backend: the status block and the "Flight alerts on this phone" switch
+# only show their "not set up" lines; the owner checks the real thing, docs/test-plan-phase-9.md
+# section 3a), a past trip (needs a trip marked past), Change
 # photo (no photos in the fixture), the calendar sheet's month for another year.
 #
 # It was written from the app's test IDs on 2026-11-15 and has NOT been run yet: the first run may
@@ -27,8 +30,8 @@ appId: io.github.sandiaes.detour
 
 # ---- root tabs and More ----
 - tapOn:
-    id: "nav-explore"
-- takeScreenshot: 02-explore
+    id: "nav-map"
+- takeScreenshot: 02-map
 - tapOn:
     id: "nav-photos"
 - takeScreenshot: 03-photos
@@ -75,7 +78,11 @@ appId: io.github.sandiaes.detour
 - takeScreenshot: 11-destination-results
 - tapOn:
     id: "destination-result-900101"
-- hideKeyboard
+# No hideKeyboard here: picking a result already closes the keyboard, and on Android Maestro's
+# hideKeyboard then sends Back, which left the screen (run 48799741923: the trips list at the failure).
+- scrollUntilVisible:
+    element:
+      id: "start-date"
 - tapOn:
     id: "start-date"
 - takeScreenshot: 12-calendar
@@ -178,5 +185,88 @@ appId: io.github.sandiaes.detour
     id: "add-sheet-place"
 - takeScreenshot: 30-add-place
 - back
+
+# ---- a flight leg and its check-in reminder (ADR 035) ----
+# Flight, TP 1234, Lisbon to Rome (typed names, so the zones come from the airports' proposals or
+# stay for the owner), leaving at 23:30 on day 1 with the reminder on at 1 hour. Whether the reminder
+# is scheduled depends on the run's clock (a flight less than an hour away gets none and the form says
+# so); either way the screenshots show what the phone said.
+- tapOn:
+    id: "nav-add"
+- tapOn:
+    id: "add-sheet-transport"
+- tapOn:
+    id: "leg-mode-flight"
+- takeScreenshot: 31-add-flight
+- tapOn:
+    id: "leg-carrier"
+- inputText: "TP"
+- tapOn:
+    id: "leg-number"
+- inputText: "1234"
+- tapOn:
+    id: "leg-from-airport"
+- inputText: "LIS"
+- tapOn:
+    id: "leg-to-airport"
+- inputText: "FCO"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "leg-start"
+- tapOn:
+    id: "leg-start"
+- inputText: "2330"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "leg-remind"
+- takeScreenshot: 32-flight-reminder-form
+- tapOn:
+    id: "leg-remind-hours"
+- inputText: "1"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "leg-save"
+- tapOn:
+    id: "leg-save"
+# The app says why it wants notifications, then Android asks.
+- runFlow:
+    when:
+      visible:
+        id: "leg-remind-allow"
+    commands:
+      - takeScreenshot: 33-allow-notifications
+      - tapOn:
+          id: "leg-remind-allow"
+      - runFlow:
+          when:
+            visible: "Allow"
+          commands:
+            - tapOn: "Allow"
+- runFlow:
+    when:
+      visible:
+        id: "leg-remind-notice"
+    commands:
+      - takeScreenshot: 34-reminder-notice
+      - tapOn:
+          id: "leg-remind-ok"
+- runFlow: dismiss-system-dialogs.yaml
+- tapOn:
+    id: "day-tab-1"
+- extendedWaitUntil:
+    visible: ".*TP 1234.*"
+    timeout: 20000
+- takeScreenshot: 35-flight-in-the-day
 - back
-- takeScreenshot: 31-trips-list
+- tapOn:
+    id: "nav-more"
+- scrollUntilVisible:
+    element:
+      id: "more-flight-alerts"
+- takeScreenshot: 36-flight-alerts-switch
+- tapOn:
+    id: "nav-trips"
+- takeScreenshot: 37-trips-list

@@ -329,6 +329,20 @@ ADR 013.
   failure); finally a manual entry (name plus map pin) saved as a user place. Restaurant search
   (Phase 8) searches the user's saved places, then Photon, with its own endpoint and a tag filter that
   is checked again on the way back (ADR 019, ADR 026).
+- **Flights (ADRs 035 to 037):** a flight is a transport leg with a `flight` object; the server works out
+  the departure and arrival instants (`flights/times.py`, `zoneinfo`). Status comes from one adapter,
+  `adapters/aviationstack.py` (Free plan, at most 100 calls in 31 days, reserved in
+  `adapters/budget.py` before each call), whose last answer is kept per flight and date in
+  `app.flight_status` (`flights/status_cache.py`). Two things call it: a phone's **Refresh**
+  (`POST /v1/trips/{id}/flights/{item}/status/refresh`, one call under an advisory lock) and the
+  **poller** (`flights/background.py`, an asyncio task in the API's `lifespan`, one run a minute under
+  `pg_try_advisory_lock`, at most one call a run, the six checks of `flights/schedule.py`). Changes
+  found by `flights/changes.py` become `app.flight_event` rows; `flights/alerts.py` claims each
+  event per device in `app.flight_alert_delivery` and sends it through `adapters/fcm.py` (HTTP v1).
+  `flights/access.py` limits all of it to the people in `DETOUR_FLIGHT_STATUS_PERSON_IDS`. The
+  check-in reminder is **not** here: it is a local notification scheduled on the phone
+  (`notifications/RemindersProvider.tsx`) and the server never sees it. The poller needs the API
+  awake (UptimeRobot, `deployment.md`); reading a status needs only the cache.
 - **FX service:** removed (ADR 017): the app has no currencies or prices.
 
 ### 4.7 Place names (ADR 025)
