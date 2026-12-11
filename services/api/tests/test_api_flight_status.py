@@ -12,7 +12,7 @@ import threading
 import time as real_time
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,7 @@ from detour_api.images.store import MemoryImageStore
 from detour_api.main import create_app
 from detour_api.settings import Settings
 from tests.conftest import TEST_SECRET, ApiEnv
-from tests.test_api_flights import START, _fly
+from tests.test_api_flights import FLIGHT, START, _fly
 from tests.test_api_optimize import _trip
 from tests.test_api_trips import add_item, sql
 
@@ -154,7 +154,7 @@ class StatusEnv:
 
 
 def _status_app(
-    env: ApiEnv, provider: Provider, clock: Clock, *, key: str | None
+    env: ApiEnv, provider: Provider, clock: Clock, *, key: str | None, **extra: Any
 ) -> Iterator[TestClient]:
     settings = Settings(
         environment="test",
@@ -163,6 +163,7 @@ def _status_app(
         rate_limit_enabled=False,
         aviationstack_key=None if key is None else SecretStr(key),
         aviationstack_min_interval_seconds=0,
+        **extra,
     )
     app = create_app(
         settings,
@@ -401,6 +402,60 @@ def test_only_members_of_the_trip_can_read_or_refresh(fs: StatusEnv) -> None:
     owners = fs.refresh(trip, leg).json()
     assert fs.read(trip, leg, partner).json() == owners
     assert fs.refresh(trip, leg, partner).json() == owners
+    assert len(fs.provider.requests) == 1
+
+
+def test_with_a_people_list_a_strangers_flight_reads_as_not_set_up(api_env: ApiEnv) -> None:
+    """Step 7 review: with DETOUR_FLIGHT_STATUS_PERSON_IDS only the listed people's trips use the
+    provider. A stranger holding the owner's flight can neither spend a call, nor read the shared
+    cache (which would tell them someone here is on that flight), nor steer it with their leg."""
+    provider, clock = Provider(), Clock(DEPARTURE - timedelta(hours=1))
+    stranger_env = replace(api_env, headers=api_env.other_installation())
+    trip, leg = _flight(api_env)
+    their_trip, their_leg = _flight(
+        stranger_env, flight={**FLIGHT["flight"], "from_airport": "OPO"}
+    )
+    people = str(api_env.installation_id)  # a person's id is its first phone's id
+    for client in _status_app(
+        api_env, provider, clock, key=KEY, flight_status_person_ids=f"x, {people}"
+    ):
+        fs = StatusEnv(api_env, client, provider, clock)
+        stranger = stranger_env.headers
+        refused = fs.refresh(their_trip, their_leg, stranger)
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["code"] == "flight_status_unavailable"
+        assert refused.json()["reason"] == "not_set_up"
+        assert provider.requests == [] and fs.used() == 0
+        # The owner's refresh asks for the owner's flight from the owner's airport.
+        assert fs.refresh(trip, leg).json()["state"] == "found"
+        (request,) = provider.requests
+        assert request.url.params["dep_iata"] == "LIS"
+        # The stranger's copy still reads as never asked: nothing of the cache is shown.
+        body = fs.read(their_trip, their_leg, stranger).json()
+        assert (body["state"], body["snapshot"], body["fetched_at"]) == ("not_fetched", None, None)
+        assert body["provider_problem"] == "not_set_up" and body["refreshable"] is False
+        assert body["budget_exhausted_until"] is None
+        assert fs.read(trip, leg).json()["state"] == "found"
+        # A partner on the owner's trip is covered by the owner's membership.
+        partner = api_env.other_installation()
+        person = fs.client.get("/v1/me", headers=partner).json()["person_id"]
+        sql(
+            api_env,
+            "INSERT INTO app.trip_member (trip_id, person_id, role, added_by)"
+            " VALUES (%s, %s, 'editor', %s)",
+            trip["id"],
+            person,
+            people,
+        )
+        assert fs.read(trip, leg, partner).json()["state"] == "found"
+    assert len(provider.requests) == 1
+
+
+def test_without_a_people_list_every_trip_uses_flight_status(fs: StatusEnv) -> None:
+    """The list is empty by default: every member's trip may refresh, as before the review."""
+    stranger_env = replace(fs.env, headers=fs.env.other_installation())
+    their_trip, their_leg = _flight(stranger_env)
+    assert fs.refresh(their_trip, their_leg, stranger_env.headers).status_code == 200
     assert len(fs.provider.requests) == 1
 
 

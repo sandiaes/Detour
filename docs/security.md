@@ -44,14 +44,18 @@ installation (`POST /v1/installations`) and use every endpoint for their own ins
 | Control | Detail |
 |---|---|
 | Installation token | `dt1.<id>.<HMAC-SHA256>` signed with `DETOUR_TOKEN_SECRET` (32+ characters, production refuses to start without it). It only proves "the same installation as before"; each installation sees only its own trips (tested: `test_trips_need_a_token_and_belong_to_one_installation`) |
-| Request limits (Phase 9) | Per installation: 300 a minute, burst 150. Registrations: 20 an hour for the whole service, burst 10. Photos and cover previews: 600 a minute shared (the image view sends no token). Over a limit: `429` with `Retry-After`, code `rate_limited`. In memory, per process (one process on Render); a restart refills them. Settings `DETOUR_RATE_LIMIT_*`, `DETOUR_REGISTRATIONS_*`, `DETOUR_IMAGE_REQUESTS_*` |
+| Request limits (Phase 9) | Per installation: 300 a minute, burst 150. Registrations: 20 an hour for the whole service, burst 10. Photos and cover previews: 600 a minute shared (the image view sends no token). "Refresh now" of a flight (step 7 review): 6 an hour per installation, burst 3, on top of the rest, because each may spend one of aviationstack's 100 calls a month. Over a limit: `429` with `Retry-After`, code `rate_limited`. In memory, per process (one process on Render); a restart refills them. Settings `DETOUR_RATE_LIMIT_*`, `DETOUR_REGISTRATIONS_*`, `DETOUR_IMAGE_REQUESTS_*`, `DETOUR_FLIGHT_REFRESHES_PER_HOUR`, `DETOUR_FLIGHT_REFRESH_BURST` |
 | Size limits | 100 trips per installation, 5 plans per trip; imports refused above the file limits (ADR 028); Optimize refuses more than 200 stops |
 | Provider budgets | Daily call budgets in `app.provider_usage` (Photon 300, FOSSGIS 1,500, Wikimedia 3,000), reserved before each call; a circuit breaker after failures. aviationstack (ADR 036; called by "Refresh now" on a flight leg and by the poller inside the API, ADR 037: at most one call a run, one run a minute, single-flight through a Postgres advisory lock, at most six scheduled calls a flight): 95 calls in any rolling 31 days for scheduled checks, 100 with "Refresh now", 20 a day, one call at a time and 60 s apart; a flight's status is read and refreshed only by members of a trip that holds it, and two phones pressing Refresh together cause one call (an advisory lock per flight); its key is in the query string, so `logging.py` redacts `access_key=` and the adapter never logs a URL, a provider message or exception text |
+| Whose flights use the provider (step 7 review) | `DETOUR_FLIGHT_STATUS_PERSON_IDS`: the person ids (the owner's and the partner's) whose trips may use flight status. When set, only a trip one of them is a member of is polled, refreshed, read from the shared cache and alerted (`flights/access.py`); any other trip's flight reads "not set up" and a refresh of it is refused (503 `flight_status_unavailable`, reason `not_set_up`) before anything is asked. **Without it** anyone who registers can add flights and spend the 100 calls of the month (the poller's 95 by adding about 16 flights, the rest by Refresh), can hold the owner's flight with another departure airport or an earlier time and so change what is asked and whether a change is still alerted, and can read from the cache that someone on this server is on a given flight. The API logs `flight_status_open_to_every_trip` at start while the key is set and the list is empty |
 
 **Residual risk:** an attacker who registers 20 installations an hour can still create data and use
 part of the provider budgets each day. Acceptable for a personal service; if abuse is ever seen in the
-logs, lower the registration limit or put the API behind a secret header the owner's build sends (a
-build-time value, not a key to a third party).
+logs, lower the registration limit. A **secret header** the owner's build sends was considered in the
+review of the flight steps (2026-12-11) and is **not** a control worth adding: the "Android APK"
+workflow uploads the APK as an artifact of a public repository, so anything built into it can be read
+by anyone who downloads it. The scarce budget, aviationstack's 100 calls a month, is protected instead
+by the list of people above, which a stranger cannot join without a code from the owner's phone.
 
 ### 2.3 Location permission
 
@@ -78,8 +82,26 @@ libraries' merged manifest is known only when the APK is built: check it with
 
 The reminder setting and the scheduled notifications stay on the phone (a notification's text names
 the flight, its airports' clock times and the date, and is visible on the lock screen according to the
-user's Android settings). `expo-notifications` includes Firebase Cloud Messaging code; no push token
-is requested and nothing is registered until ADR 037 is built.
+user's Android settings). `expo-notifications` includes Firebase Cloud Messaging code; it asks for a
+push token only for the flight alerts below, after the user turns them on.
+
+### 2.3b Flight alerts and push tokens (ADR 037, step 6; reviewed 2026-12-11)
+
+- **The token** (FCM's address of a phone) is sent by the phone itself only after "Flight alerts on
+  this phone" is turned on, to `PUT /v1/me/devices/{id}/push-token`, which only that phone may call
+  (403 `own_device_only` for another id). It is a `SecretStr` in the API, never returned (`GET /v1/me`
+  says only `push_enabled`), never logged, and deleted when the switch is turned off, the phone is
+  removed or signed out by the recovery code, or FCM says it is invalid. A token saved by a second
+  phone is taken from the first (one phone per token, so an alert is never sent twice): whoever
+  learned another phone's token could take its alerts over. The token is never shown anywhere, so
+  this is accepted.
+- **Who is told:** the people a flight lists in `travellers` (every member when it lists none) who are
+  members of the trip **when the alert is sent**, each phone of theirs that is not signed out and has
+  a token. A person id that is not a member is ignored, so an editor cannot send alerts to a stranger.
+- **What goes to Google** is listed in `docs/privacy.md`: the token, the fixed text (flight number,
+  the leg's *To* name and, for a delay, its *From* name, gate, delay) and the data a tap needs (trip
+  id, day, the leg's id, the template's code). No person, trip name, booking code or document.
+- **Backups:** the tokens are in the encrypted daily backup with the rest of `app` (`docs/backups.md`).
 
 ### 2.4 Documents on the phone
 
@@ -206,3 +228,5 @@ RLS must be enabled first.
 2. The providers' contact: the User-Agent links to the repository, which resolves now that it is
    public.
 3. Keep the request limits on: the API address is public (in the APK artifact).
+4. Before setting the aviationstack key, set `DETOUR_FLIGHT_STATUS_PERSON_IDS` on Render to your
+   person id and your partner's (`docs/deployment.md`), so only your trips spend its 100 calls.

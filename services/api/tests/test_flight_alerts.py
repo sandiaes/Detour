@@ -7,6 +7,7 @@ the test says, and the provider is the same mock as in ``test_flight_poller.py``
 
 import time
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -529,6 +530,26 @@ def test_a_flight_on_two_trips_is_one_alert_per_phone_with_the_first_trip(pe: Po
     assert len(crew.push.sent) == 2
     owner = next(m for t, m in crew.push.sent if t == TOKEN_OWNER)
     assert dict(owner.data)["trip_id"] in {crew.trip["id"], second_trip["id"]}
+
+
+def test_with_a_people_list_a_strangers_copy_of_the_flight_is_not_told(pe: PollEnv) -> None:  # noqa: F811
+    """Step 7 review: with DETOUR_FLIGHT_STATUS_PERSON_IDS, a stranger who holds the same flight
+    on a trip of their own gets no alert from the owner's polling, and costs no push."""
+    crew = Crew(pe)
+    stranger = replace(pe.env, headers=pe.env.other_installation())
+    _flight(stranger)
+    _put(pe.env, stranger.headers, TOKEN_THIRD)
+    owner = frozenset({uuid.UUID(crew.owner_person)})
+    pe.feed.gate = "D11"
+    pe.at(DEPARTURE - 3 * H)
+    report = background.run_once(pe.engine, pe.client, pe.clock, crew.push, allowed=owner)
+    assert report is not None and report.pushed == 2
+    assert crew.push.tokens() == {TOKEN_OWNER, TOKEN_PARTNER}  # the partner shares the trip
+    # Without the list the stranger's trip is a trip like any other.
+    pe.feed.gate = "D14"
+    pe.at(DEPARTURE - 90 * M)
+    crew.run()
+    assert TOKEN_THIRD in {t for t, _ in crew.push.sent[2:]}
 
 
 # -- "Refresh now" and the poller's wiring --------------------------------------------------------

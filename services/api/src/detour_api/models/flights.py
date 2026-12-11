@@ -55,8 +55,9 @@ class FlightStatusView(BaseModel):
 class FlightStatusErrorBody(ErrorBody):
     reason: str | None = Field(
         default=None,
-        description="Why: too_early, too_late, no_departure (409 refresh_not_allowed); busy, "
-        "paced, paused, quota, stopped, database, rate_limited, timeout, network, http_error, "
+        description="Why: too_early, too_late, no_departure (409 refresh_not_allowed); "
+        "not_set_up (no key, or a trip outside DETOUR_FLIGHT_STATUS_PERSON_IDS), busy, paced, "
+        "paused, quota, stopped, database, rate_limited, timeout, network, http_error, "
         "bad_response (503 flight_status_unavailable)",
     )
     retry_after_seconds: int | None = Field(

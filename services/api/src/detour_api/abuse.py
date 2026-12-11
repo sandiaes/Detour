@@ -12,6 +12,11 @@ connections, the Photon and routing budgets shared by every installation, and Re
 * **Codes** (ADR 034): ``POST /v1/installations/join`` and ``/v1/people/link`` share a small
   bucket per phone and one
   for the whole service, on top of the per-installation limit, so a one-time code cannot be guessed.
+* **Refresh now** (ADR 036, step 7 review): ``POST /v1/trips/{id}/flights/{item}/status/refresh``
+  has a small bucket per phone, on top of the per-installation limit, because each refresh may
+  spend one of the flight provider's 100 calls a month. Who may spend them at all is
+  ``DETOUR_FLIGHT_STATUS_PERSON_IDS`` (``flights/access.py``), since a new installation gets a new
+  bucket.
 * **Photos:** ``GET /v1/images/...`` and ``/v1/cover-previews/...`` are loaded by the phone's
   image view, which sends no token, so photos have one generous bucket of their own (a photo that
   is refused falls back to the illustration in the app).
@@ -23,6 +28,7 @@ service with one user.
 """
 
 import math
+import re
 import threading
 import time
 import uuid
@@ -37,6 +43,7 @@ from detour_api.tokens import verify_token
 # recreated loses nothing, so the cap only bounds memory.
 MAX_BUCKETS = 5_000
 ANONYMOUS = "anonymous"
+_FLIGHT_REFRESH = re.compile(r"/v1/trips/[^/]+/flights/[^/]+/status/refresh")
 
 
 class RequestLimiter:
@@ -54,6 +61,7 @@ class RequestLimiter:
             now=now,
         )
         self._join_buckets: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._refresh_buckets: OrderedDict[str, TokenBucket] = OrderedDict()
         self._images = TokenBucket(
             settings.image_requests_per_minute / 60.0, settings.image_requests_burst, now=now
         )
@@ -114,6 +122,15 @@ class RequestLimiter:
             if wait > 0:
                 return wait
             wait = self._joins_service.try_acquire()
+            if wait > 0:
+                return wait
+        if method == "POST" and _FLIGHT_REFRESH.fullmatch(path):
+            wait = self._keyed(
+                self._refresh_buckets,
+                key,
+                self._settings.flight_refreshes_per_hour / 3600.0,
+                self._settings.flight_refresh_burst,
+            ).try_acquire()
             if wait > 0:
                 return wait
         return self._bucket(key).try_acquire()

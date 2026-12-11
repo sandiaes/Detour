@@ -23,7 +23,9 @@ or an exception's text, only the class of failure, the HTTP status and Google's 
 error code. ``logging.py`` redacts these values in free text as well.
 
 **What leaves the server** is the notification (title, body from the fixed templates of
-``flights/alerts.py``), the data the tap needs (trip id and day) and the phone's token. Nothing else.
+``flights/alerts.py``: the flight number, the leg's *To* name, the gate or the delay and, for a
+delay, the *From* name), the data the tap needs (trip id, day, the leg's id, the template's code)
+and the phone's token. Nothing else (``docs/privacy.md``).
 """
 
 import base64

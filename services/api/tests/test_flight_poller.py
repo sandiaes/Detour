@@ -12,7 +12,7 @@ import json
 import threading
 import time as real_time
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -754,7 +754,7 @@ def test_stop_waits_for_the_run_in_progress(monkeypatch: pytest.MonkeyPatch) -> 
     """The task ends between runs: a stop during a run waits for it, then the loop returns."""
     events: list[str] = []
 
-    def slow_run(*_: Any) -> None:
+    def slow_run(*_: Any, **__: Any) -> None:
         events.append("run")
         real_time.sleep(0.2)
         events.append("ran")
@@ -771,3 +771,31 @@ def test_stop_waits_for_the_run_in_progress(monkeypatch: pytest.MonkeyPatch) -> 
 
     asyncio.run(main())
     assert events == ["run", "ran"]
+
+
+# -- whose flights may use the provider (step 7 review) ------------------------------------------
+
+
+@pytest.mark.db
+def test_with_a_people_list_only_their_trips_decide_what_is_polled(pe: PollEnv) -> None:
+    """Anyone can register and add the owner's flight. Without DETOUR_FLIGHT_STATUS_PERSON_IDS a
+    stranger's earlier-leaving copy, from another airport, decides what is asked; with it, only the
+    listed people's legs count, and a stranger's own flight is never polled."""
+    _, leg = _flight(pe.env)
+    stranger = replace(pe.env, headers=pe.env.other_installation())
+    _, theirs = _flight(stranger, start_time="06:00:00", transport=_other(from_airport="OPO"))
+    _, other_flight = _flight(stranger, transport=_other(number="99"))
+    now = DEPARTURE - H
+    # Everyone's legs: TP 1234 is the stranger's 06:00 from Porto, and their TP 99 is due too.
+    assert {str(d.leg.item_id) for d in _legs(pe, now)} == {theirs["id"], other_flight["id"]}
+    owner = frozenset({pe.env.installation_id})  # a person's id is its first phone's id
+    with pe.engine.begin() as conn:
+        listed = background.due_flights(conn, now, owner)
+    (due,) = listed
+    assert str(due.leg.item_id) == leg["id"] and due.leg.from_airport == "LIS"
+    # The run asks for the owner's flight from the owner's airport, and for nothing else.
+    pe.at(now)
+    report = background.run_once(pe.engine, pe.client, pe.clock, allowed=owner)
+    assert report is not None and report.due == 1 and report.outcome == "found"
+    (request,) = pe.feed.requests
+    assert request.url.params["dep_iata"] == "LIS"

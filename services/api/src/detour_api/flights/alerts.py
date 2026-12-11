@@ -25,7 +25,7 @@ Nothing here logs a token, a flight code, a trip or a person: only counts.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Set
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -35,7 +35,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 
 from detour_api.adapters.fcm import PushMessage, PushSender
-from detour_api.flights import changes, schedule, tracking
+from detour_api.flights import access, changes, schedule, tracking
 from detour_api.flights import times as flight_times
 from detour_api.models.trips import TransportInfo
 
@@ -131,9 +131,16 @@ class AlertLeg:
     travellers: tuple[uuid.UUID, ...] | None
 
 
-def legs_of(conn: Connection, carrier: str, number: str, departure_date: date) -> list[AlertLeg]:
+def legs_of(
+    conn: Connection,
+    carrier: str,
+    number: str,
+    departure_date: date,
+    allowed: Set[uuid.UUID] = frozenset(),
+) -> list[AlertLeg]:
     """The legs of trips that are not past that hold this flight on this local date: the plan the
-    trip shows first, then by id. A leg with no departure instant is not here."""
+    trip shows first, then by id. A leg with no departure instant is not here, nor, with
+    ``allowed``, a leg of a trip none of those people is on (``flights/access.py``)."""
     rows = conn.execute(
         text(
             "SELECT i.id, t.id, d.day_index, i.start_time, i.duration_minutes, i.transport, d.date"
@@ -146,9 +153,12 @@ def legs_of(conn: Connection, carrier: str, number: str, departure_date: date) -
             " AND i.transport -> 'flight' ->> 'carrier' = :c"
             " AND i.transport -> 'flight' ->> 'number' = :n"
             " AND d.date = :d"
+            # flights/access.py: only the trips of DETOUR_FLIGHT_STATUS_PERSON_IDS, when set
+            " AND (:everyone OR EXISTS (SELECT 1 FROM app.trip_member am"
+            " WHERE am.trip_id = t.id AND am.person_id = ANY(CAST(:allowed AS uuid[]))))"
             " ORDER BY (it.id = t.selected_itinerary_id) DESC, t.id, i.id"
         ),
-        {"c": carrier, "n": number, "d": departure_date},
+        {"c": carrier, "n": number, "d": departure_date, **access.params(allowed)},
     ).all()
     out: list[AlertLeg] = []
     for item_id, trip_id, day_index, start, minutes, transport, day in rows:
@@ -330,7 +340,11 @@ def _forget_token(engine: Engine, device_id: uuid.UUID, token: str) -> bool:
 
 
 def deliver_pending(
-    engine: Engine, sender: PushSender | None, clock: Callable[[], datetime]
+    engine: Engine,
+    sender: PushSender | None,
+    clock: Callable[[], datetime],
+    *,
+    allowed: Set[uuid.UUID] = frozenset(),
 ) -> DeliveryReport:
     """Send every alert that has not gone to its phones yet. Safe to call from anywhere, at any
     time and from several processes: a claim per (event, phone) keeps each alert to one send."""
@@ -345,7 +359,7 @@ def deliver_pending(
     stopped: str | None = None
     for event in events:
         with engine.begin() as conn:
-            legs = legs_of(conn, event.carrier, event.number, event.departure_date)
+            legs = legs_of(conn, event.carrier, event.number, event.departure_date, allowed)
             recipients = recipients_of(conn, legs) if legs else []
             tracked = tracking.load(conn, event.carrier, event.number, event.departure_date)
         snapshot = tracked.status if tracked is not None else None
@@ -431,12 +445,16 @@ def deliver_pending(
 
 
 def deliver_safely(
-    engine: Engine, sender: PushSender | None, clock: Callable[[], datetime]
+    engine: Engine,
+    sender: PushSender | None,
+    clock: Callable[[], datetime],
+    *,
+    allowed: Set[uuid.UUID] = frozenset(),
 ) -> DeliveryReport:
     """:func:`deliver_pending` that never raises: it runs in the poller and after a response, where
     an error must not stop the poller or leave a traceback in a log (it could quote a request)."""
     try:
-        return deliver_pending(engine, sender, clock)
+        return deliver_pending(engine, sender, clock, allowed=allowed)
     except Exception as exc:
         # Only the class: an error's text can carry a URL, a query or a token.
         log.warning("flight_alerts_failed", error=type(exc).__name__)

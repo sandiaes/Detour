@@ -1,7 +1,9 @@
 """Flight status on read (ADR 036, step 4): the cached snapshot of a flight leg, and "Refresh now".
 
 Both are authorised like every trip read (membership, ADR 034). The first never calls the
-provider. The second makes at most one call, for one flight, under an advisory lock.
+provider. The second makes at most one call, for one flight, under an advisory lock. Only the trips
+of the people in ``DETOUR_FLIGHT_STATUS_PERSON_IDS`` use the provider when it is set
+(``flights/access.py``); any other trip's flight reads as not set up.
 """
 
 import uuid
@@ -11,7 +13,7 @@ from sqlalchemy import Engine
 
 from detour_api.deps import SessionDep, SettingsDep
 from detour_api.errors import ApiError
-from detour_api.flights import alerts, service
+from detour_api.flights import access, alerts, service
 from detour_api.models.flights import FlightStatusErrorBody, FlightStatusView
 from detour_api.routers.responses import ERRORS, Responses
 
@@ -47,8 +49,14 @@ def get_flight_status(
 ) -> FlightStatusView:
     with session.tx() as conn:
         leg = service.load_leg(conn, session.person_id, trip_id, item_id)
+        allowed = access.trip_allowed(conn, trip_id, settings.flight_status_people)
     return service.read_status(
-        _engine(request), settings, request.app.state.aviationstack, leg, request.app.state.clock()
+        _engine(request),
+        settings,
+        request.app.state.aviationstack,
+        leg,
+        request.app.state.clock(),
+        allowed=allowed,
     )
 
 
@@ -70,6 +78,7 @@ def refresh_flight_status(
 ) -> FlightStatusView:
     with session.tx() as conn:
         leg = service.load_leg(conn, session.person_id, trip_id, item_id)
+        allowed = access.trip_allowed(conn, trip_id, settings.flight_status_people)
     engine = _engine(request)
     # The transaction of the read is over: nothing is held while the provider is asked.
     view = service.refresh_status(
@@ -78,10 +87,15 @@ def refresh_flight_status(
         request.app.state.aviationstack,
         leg,
         request.app.state.clock,
+        allowed=allowed,
     )
     # A change this refresh saw is an alert for the people on the flight (ADR 037): sent after the
     # answer, so the phone waits for nothing. The poller's sweep would send it within a minute too.
     background.add_task(
-        alerts.deliver_safely, engine, request.app.state.push, request.app.state.clock
+        alerts.deliver_safely,
+        engine,
+        request.app.state.push,
+        request.app.state.clock,
+        allowed=settings.flight_status_people,
     )
     return view

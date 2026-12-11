@@ -489,6 +489,14 @@ calls; a failed scheduled call is one attempt (decision 9), noted in migration `
 `last_attempt_at` and `result = 'pending'`; and the retention of decision 7 is enforced on every
 run, including "as soon as no leg refers to it".
 
+## Step 7 review (2026-12-11): what changed here
+
+The security and privacy review of steps 3 to 6 is recorded in ADR 037, "Step 7 review". For this
+ADR: the calls are kept to the trips of the people in `DETOUR_FLIGHT_STATUS_PERSON_IDS` when it is
+set (anyone else's flight reads "not set up", so a stranger who registers cannot spend the 100 calls
+or steer a flight the owner holds), and "Refresh now" has a limit of its own in `abuse.py`, 6 an
+hour per phone. Decision 8's split of the budget is unchanged.
+
 ## Sources (read 2026-12-09)
 
 | Page | Read |
