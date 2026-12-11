@@ -135,7 +135,7 @@ def test_every_alert_has_one_fixed_text(
 
 
 def test_departed_and_landed_have_no_text_and_a_flight_without_a_number_is_your_flight() -> None:
-    plain = {
+    plain: dict[str, Any] = {
         "flight": "x",
         "city": "Rome",
         "value": None,
